@@ -68,7 +68,7 @@ logbrew traces --status error --since 24h
 logbrew trace <trace_id>
 logbrew read releases --environment production
 logbrew read metrics --name http.server.duration
-logbrew watch --severity error,critical
+logbrew watch --severity error,critical --json
 ```
 
 ## Work on issues
