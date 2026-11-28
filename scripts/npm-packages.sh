@@ -40,8 +40,11 @@ for pair in "$@"; do
   cp "$binary" "$package/bin/$executable"
   chmod 755 "$package/bin/$executable"
   cp "$root/LICENSE" "$package/"
-  printf '# %s\n\nThe %s-%s binary for [logbrew-cli](https://www.npmjs.com/package/logbrew-cli).\nInstall logbrew-cli instead of this package.\n' \
-    "$name" "$os" "$cpu" > "$package/README.md"
+  {
+    printf '# %s\n\nThe %s-%s binary for [logbrew-cli](https://www.npmjs.com/package/logbrew-cli).\nInstall logbrew-cli instead of this package.\n\n' \
+      "$name" "$os" "$cpu"
+    tail -n +3 "$root/npm/README.md"
+  } > "$package/README.md"
   jq -n --arg name "$name" --arg version "$version" --arg os "$os" --arg cpu "$cpu" '{
     name: $name,
     version: $version,
