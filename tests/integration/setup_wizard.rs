@@ -541,6 +541,26 @@ async_test!(setup_installs_into_a_new_virtualenv_when_python3_is_externally_mana
     Ok(())
 });
 
+async_test!(python_init_instructions_create_a_client_that_delivers -> TestResult, {
+    let server = MockServer::start().await?;
+    mount_api(&server, &[(PROJECT_ID, "Created project")], NEW_KEY);
+    let dir = fixture("python-init", &[("pyproject.toml", "[project]\nname = \"worker\"\n")])?;
+    let bin = fake_package_managers("python-init")?;
+
+    let output = run_setup(&server, &dir, &bin).await?;
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let body: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+    let instructions = step(&body, "init")["instructions"]
+        .as_str()
+        .ok_or("python setup must print init code")?;
+    assert!(
+        instructions.contains("from logbrew_sdk import HttpTransport, LogBrewClient")
+            && instructions.contains("transport=HttpTransport()"),
+        "a client without a transport cannot send events:\n{instructions}"
+    );
+    Ok(())
+});
+
 async_test!(interactive_setup_shows_diffs_then_applies_after_confirmation -> TestResult, {
     let dir = fixture("interactive", &[("build.gradle", "dependencies {\n}\n")])?;
     let server = MockServer::start().await?;

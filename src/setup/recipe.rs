@@ -550,8 +550,9 @@ fn manual_init(integration: &str, service: &str) -> String {
         }
         "python" | "django" | "flask" | "fastapi" => (
             STARTUP,
-            "import os\nfrom logbrew_sdk import LogBrewClient\n\n\
-             client = LogBrewClient.create(api_key=os.environ[\"LOGBREW_SERVER_API_KEY\"])",
+            "import os\nfrom logbrew_sdk import HttpTransport, LogBrewClient\n\n\
+             client = LogBrewClient.create(\n    api_key=os.environ[\"LOGBREW_SERVER_API_KEY\"],\n    \
+             transport=HttpTransport(),\n)",
         ),
         "go" => (
             "Create the client once in main",
