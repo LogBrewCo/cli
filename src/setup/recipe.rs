@@ -27,8 +27,8 @@ pub(super) enum Action {
     Present,
     /// Change these files.
     Edit(FileChange),
-    /// Run this command in the project directory.
-    Run(Vec<String>),
+    /// Run these commands in order in the project directory.
+    Run(Vec<Vec<String>>),
     /// The person or agent adds this code or declaration by hand.
     Manual(String),
     /// The framework needs nothing here.
@@ -92,11 +92,18 @@ pub(super) fn install(dir: &Path, manifest: &str, plan: &serde_json::Value) -> A
         .and_then(serde_json::Value::as_str)
     {
         let mut argv = split_command(command);
+        let mut commands = Vec::new();
         let venv = dir.join(".venv/bin/python");
-        if argv.first().is_some_and(|program| program == "python3") && venv.is_file() {
+        if argv.first().is_some_and(|program| program == "python3")
+            && (venv.is_file() || externally_managed_python3())
+        {
+            if !venv.is_file() {
+                commands.push(split_command("python3 -m venv .venv"));
+            }
             argv[0] = venv.to_string_lossy().into_owned();
         }
-        return Action::Run(argv);
+        commands.push(argv);
+        return Action::Run(commands);
     }
     let declaration = plan
         .get("dependency_declaration")
@@ -126,6 +133,41 @@ pub(super) fn install(dir: &Path, manifest: &str, plan: &serde_json::Value) -> A
             })
         },
     )
+}
+
+/// Returns whether the `python3` on `PATH` refuses `pip install` outside a virtual environment.
+///
+/// PEP 668 marks such an interpreter with `EXTERNALLY-MANAGED` in its standard library, which sits
+/// at `PREFIX/lib/pythonX.Y` beside the `PREFIX/bin/pythonX.Y` that `python3` links to. Homebrew,
+/// Debian, and Ubuntu mark their `python3`.
+fn externally_managed_python3() -> bool {
+    let Some(python) = std::env::var_os("PATH")
+        .iter()
+        .flat_map(std::env::split_paths)
+        .map(|directory| directory.join("python3"))
+        .find(|path| path.is_file())
+    else {
+        return false;
+    };
+    // A virtual environment's python3 links to its base interpreter, but pip installs into it.
+    let in_virtualenv = python
+        .parent()
+        .and_then(Path::parent)
+        .is_some_and(|root| root.join("pyvenv.cfg").is_file());
+    let Ok(interpreter) = std::fs::canonicalize(python) else {
+        return false;
+    };
+    !in_virtualenv
+        && interpreter
+            .file_name()
+            .zip(interpreter.parent().and_then(Path::parent))
+            .is_some_and(|(name, prefix)| {
+                prefix
+                    .join("lib")
+                    .join(name)
+                    .join("EXTERNALLY-MANAGED")
+                    .is_file()
+            })
 }
 
 /// Lists the package names an install plan adds.

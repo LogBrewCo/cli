@@ -410,8 +410,8 @@ fn plan<R: BufRead, W: Write>(
     for change in &changes {
         report.say(diff(change).trim_end())?;
     }
-    if let Action::Run(argv) = &install {
-        report.say(&format!("Command: {}", argv.join(" ")))?;
+    if let Action::Run(commands) = &install {
+        report.say(&format!("Command: {}", command_line(commands)))?;
     }
     Ok(Plan {
         changes,
@@ -516,12 +516,16 @@ async fn install<W: Write>(
     plan: &Plan,
     report: &mut Report<'_, W>,
 ) -> Result<bool, RuntimeError> {
-    let installed = if let Action::Run(argv) = &plan.install {
-        let ok = run(project.dir.as_path(), argv).await;
+    let installed = if let Action::Run(commands) = &plan.install {
+        let mut ok = true;
+        for argv in commands {
+            ok = ok && run(project.dir.as_path(), argv).await;
+        }
         let status = if ok { "done" } else { "failed" };
+        let command = command_line(commands);
         report.step(
-            serde_json::json!({"step": "install", "status": status, "command": argv.join(" ")}),
-            &format!("Install: {status} ({})", argv.join(" ")),
+            serde_json::json!({"step": "install", "status": status, "command": command}),
+            &format!("Install: {status} ({command})"),
         )?;
         ok
     } else {
@@ -598,10 +602,19 @@ fn step_line(label: &str, action: &Action) -> String {
     match action {
         Action::Present => format!("{label}: already in place"),
         Action::Edit(change) => format!("{label}: added to {}", change.path),
-        Action::Run(argv) => format!("{label}: {}", argv.join(" ")),
+        Action::Run(commands) => format!("{label}: {}", command_line(commands)),
         Action::Manual(text) => format!("{label}: add this by hand\n{text}"),
         Action::NotNeeded => format!("{label}: not needed"),
     }
+}
+
+/// Joins commands that run in order into one copyable line.
+fn command_line(commands: &[Vec<String>]) -> String {
+    commands
+        .iter()
+        .map(|argv| argv.join(" "))
+        .collect::<Vec<_>>()
+        .join(" && ")
 }
 
 /// Asks which project to use.

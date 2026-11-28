@@ -511,6 +511,36 @@ async_test!(setup_yes_reuses_the_project_named_after_the_directory_with_a_server
     Ok(())
 });
 
+async_test!(setup_installs_into_a_new_virtualenv_when_python3_is_externally_managed -> TestResult, {
+    let server = MockServer::start().await?;
+    mount_api(&server, &[(PROJECT_ID, "Created project")], NEW_KEY);
+    let dir = fixture("pep668", &[("pyproject.toml", "[project]\nname = \"worker\"\n")])?;
+    let bin = fake_package_managers("pep668")?;
+    let prefix = crate::isolated_home("logbrew-setup-wizard-python", "pep668")?;
+    std::fs::create_dir_all(prefix.join("bin"))?;
+    std::fs::create_dir_all(prefix.join("lib/python3.12"))?;
+    std::fs::write(prefix.join("lib/python3.12/EXTERNALLY-MANAGED"), "[externally-managed]\n")?;
+    let interpreter = prefix.join("bin/python3.12");
+    std::fs::write(
+        interpreter.as_path(),
+        "#!/bin/sh\nprintf '%s %s\\n' \"${0##*/}\" \"$*\" >> \"$FAKE_LOG\"\n\
+         if [ \"$1 $2\" = \"-m venv\" ]; then /bin/mkdir -p \"$3/bin\" && /bin/cp \"$0\" \"$3/bin/python\"; fi\n",
+    )?;
+    std::fs::set_permissions(interpreter.as_path(), std::fs::Permissions::from_mode(0o755))?;
+    std::fs::remove_file(bin.join("python3"))?;
+    std::os::unix::fs::symlink(interpreter.as_path(), bin.join("python3"))?;
+
+    let output = run_setup(&server, &dir, &bin).await?;
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let body: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+    assert_eq!(step(&body, "install")["status"], "done");
+    assert_eq!(
+        std::fs::read_to_string(bin.join("calls.log"))?,
+        "python3 -m venv .venv\npython -m pip install --upgrade logbrew-sdk\n"
+    );
+    Ok(())
+});
+
 async_test!(interactive_setup_shows_diffs_then_applies_after_confirmation -> TestResult, {
     let dir = fixture("interactive", &[("build.gradle", "dependencies {\n}\n")])?;
     let server = MockServer::start().await?;
