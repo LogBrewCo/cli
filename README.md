@@ -156,9 +156,10 @@ Setup detects the framework, signs you in if necessary, and lets you select or
 create a project. It installs the SDK with the project's package manager,
 writes `LOGBREW_SERVER_API_KEY` to the framework's env file (`.env`, or
 `.env.local` for Symfony) without replacing existing values, and adds the init
-code where the framework expects it. Then it sends a test event with the
-project's ingest key, LogBrew reads it back, and setup prints the command that
-reads it again:
+code where the framework expects it. If the system `python3` blocks
+`pip install`, setup installs the Python SDK into a new `.venv`. Then it sends a
+test event with the project's ingest key, LogBrew reads it back, and setup
+prints the command that reads it again:
 
 ```bash
 logbrew read logs --project <project_id> --trace <trace_id>
