@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>logbrew-cli</id>
+    <version>0.1.97</version>
+    <title>LogBrew CLI</title>
+    <authors>LogBrew</authors>
+    <owners>LogBrew</owners>
+    <projectUrl>https://docs.logbrew.co/guides/cli</projectUrl>
+    <iconUrl>https://raw.githubusercontent.com/LogBrewCo/sdk/main/assets/brand/app-store-icon-1024.png</iconUrl>
+    <licenseUrl>https://github.com/LogBrewCo/cli/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <projectSourceUrl>https://github.com/LogBrewCo/cli</projectSourceUrl>
+    <packageSourceUrl>https://github.com/LogBrewCo/cli/tree/main/chocolatey</packageSourceUrl>
+    <docsUrl>https://docs.logbrew.co/guides/cli</docsUrl>
+    <bugTrackerUrl>https://github.com/LogBrewCo/cli/issues</bugTrackerUrl>
+    <tags>logbrew cli error-monitoring error-tracking apm logging tracing observability opentelemetry</tags>
+    <summary>Set up error monitoring in your app and read issues, traces, and logs from the terminal.</summary>
+    <description>The logbrew command sets up the LogBrew SDK in your project with one command, then lets you read issues, stack traces, distributed traces, and logs from the terminal. Add --json to any command so scripts and AI agents can read the output.
+
+LogBrew is error monitoring, performance monitoring, and log management in one tool, with a generous free tier and no card needed. See https://logbrew.co.</description>
+    <releaseNotes>https://github.com/LogBrewCo/cli/releases/tag/v0.1.97</releaseNotes>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>
