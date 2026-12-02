@@ -139,10 +139,10 @@ runs_in = "CI check job; release and publish workflows"
 config = "each script"
 conflicts = "none known"
 exceptions = "none"
-runtime = "SDK versions step: push n=5, max 5 s; pull request n=6, max 3 s"
-findings = "unknown: no recorded finding"
+runtime = "SDK versions step: local n=2, max 25 s, of which 18 s waits out the test registry's 429 answers; before that test, CI push n=5, max 5 s; pull request n=6, max 3 s"
+findings = "2026-12-02: Maven Central answered 429 four times in 7 s and failed the SDK version check; it now retries rate limits and server errors for up to 5 minutes and fails at once on a 404"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-12-02
 
 [[tool]]
 id = "public-guard"

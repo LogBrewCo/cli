@@ -5,9 +5,17 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE="${LOGBREW_SETUP_SOURCE:-$ROOT_DIR/src/setup.rs}"
-SDK_REPOSITORY="https://github.com/LogBrewCo/sdk.git"
+SDK_REPOSITORY="${LOGBREW_SDK_REPOSITORY:-https://github.com/LogBrewCo/sdk.git}"
+# LOGBREW_REGISTRY_URL points every registry at one server, for tests.
+MAVEN_URL="${LOGBREW_REGISTRY_URL:-https://repo1.maven.org}"
+RUBYGEMS_URL="${LOGBREW_REGISTRY_URL:-https://rubygems.org}"
+NUGET_URL="${LOGBREW_REGISTRY_URL:-https://api.nuget.org}"
 
-fetch() { curl -fsSL --retry 3 --retry-all-errors --max-time 30 "$1"; }
+# Registries answer 429 Too Many Requests under load. curl retries a timeout or
+# an HTTP 408, 429, 500, 502, 503, or 504 after the Retry-After time or a
+# doubling delay (1 s, 2 s, 4 s ... 128 s), for up to 5 minutes. It does not
+# retry a 404, so a package missing from the registry fails at once.
+fetch() { curl -fsSL --retry 8 --retry-max-time 300 --retry-connrefused --max-time 30 "$1"; }
 newest() { grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1; }
 newest_tag() {
   git ls-remote --tags --refs "$SDK_REPOSITORY" "refs/tags/$1*" | sed -E "s#^.*refs/tags/$1##" | newest
@@ -30,11 +38,11 @@ check() {
   fi
 }
 
-check JAVA_SDK_VERSION "$(fetch https://repo1.maven.org/maven2/co/logbrew/logbrew-sdk/maven-metadata.xml |
+check JAVA_SDK_VERSION "$(fetch "$MAVEN_URL/maven2/co/logbrew/logbrew-sdk/maven-metadata.xml" |
   sed -nE 's#.*<version>([^<]+)</version>.*#\1#p' | newest)"
-check RUBY_SDK_VERSION "$(fetch https://rubygems.org/api/v1/versions/logbrew-sdk.json |
+check RUBY_SDK_VERSION "$(fetch "$RUBYGEMS_URL/api/v1/versions/logbrew-sdk.json" |
   jq -r '.[] | select(.prerelease | not) | .number' | newest)"
-check ASPNETCORE_VERSION "$(fetch https://api.nuget.org/v3-flatcontainer/logbrew.aspnetcore/index.json |
+check ASPNETCORE_VERSION "$(fetch "$NUGET_URL/v3-flatcontainer/logbrew.aspnetcore/index.json" |
   jq -r '.versions[]' | newest)"
 check SWIFT_SDK_VERSION "$(newest_tag v)"
 check OBJC_VERSION "$(newest_tag objc/logbrew-objc/v)"
