@@ -302,3 +302,28 @@ jobs:
     permissions:
       actions: read
       contents: read
+
+  custom-publish-docker-hub:
+    needs: plan
+    if: ${{ needs.plan.result == 'success' && github.event_name != 'workflow_dispatch' }}
+    uses: ./.github/workflows/publish-docker-hub.yml
+    with:
+      release_tag: ${{ needs.plan.outputs.tag }}
+      publish: ${{ github.event_name == 'push' && (!fromJson(needs.plan.outputs.val).announcement_is_prerelease || fromJson(needs.plan.outputs.val).publish_prereleases) }}
+    secrets:
+      DOCKERHUB_USERNAME: ${{ github.event_name == 'push' && secrets.DOCKERHUB_USERNAME || '' }}
+      DOCKERHUB_TOKEN: ${{ github.event_name == 'push' && secrets.DOCKERHUB_TOKEN || '' }}
+    permissions:
+      contents: read
+
+  custom-publish-snap-store:
+    needs: plan
+    if: ${{ needs.plan.result == 'success' && github.event_name != 'workflow_dispatch' }}
+    uses: ./.github/workflows/publish-snap-store.yml
+    with:
+      release_tag: ${{ needs.plan.outputs.tag }}
+      publish: ${{ github.event_name == 'push' && (!fromJson(needs.plan.outputs.val).announcement_is_prerelease || fromJson(needs.plan.outputs.val).publish_prereleases) }}
+    secrets:
+      SNAPCRAFT_STORE_CREDENTIALS: ${{ github.event_name == 'push' && secrets.SNAPCRAFT_STORE_CREDENTIALS || '' }}
+    permissions:
+      contents: read
