@@ -171,7 +171,7 @@ runs_in = "Release workflow, every pull request and release tag: builds the imag
 config = "docker/Dockerfile; Dependabot updates the Debian base digest"
 conflicts = "none known"
 exceptions = "none"
-runtime = "new; record from the first Release workflow runs"
+runtime = "pull request n=1: image job amd64 28 s, arm64 14 s; p99 unsupported"
 findings = "2026-12-03: scripts/linux-release-binaries.sh refused the v0.1.97 archive when checked against the v0.1.96 tag, against the CI workflow, and with 1 byte appended"
 replaces = "none"
 checked = 2026-12-03
@@ -187,8 +187,8 @@ runs_in = "Release workflow, every pull request and release tag: packs the snap 
 config = "snap/snapcraft.yaml"
 conflicts = "the snap pins a Snapcraft track, not a revision: the Snap Store installs only the newest revision of a channel"
 exceptions = "none"
-runtime = "new; record from the first Release workflow runs"
-findings = "none yet"
+runtime = "pull request n=1: snap job amd64 49 s, arm64 38 s; p99 unsupported"
+findings = "2026-12-03: Snapcraft 9.2.2 packed the v0.1.97 binaries on amd64 and arm64, pointed them at the core24 loader, and the installed snap ran logbrew --version; it warned that the snap had no contact and that root could not use the runner user's XDG_RUNTIME_DIR, and both warnings are fixed"
 replaces = "none"
 checked = 2026-12-03
 
