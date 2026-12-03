@@ -46,10 +46,12 @@ jobs:
         run: sudo snap install snapcraft --classic --channel=9.x/stable
       # The runner is Ubuntu 24.04, the same release as the core24 base, so
       # Snapcraft packs on the host instead of in a container. Destructive mode
-      # wants root, and a clean environment keeps root off the runner user's
-      # runtime directory.
+      # wants root, and root needs its own runtime directory: under sudo,
+      # Snapcraft otherwise finds the runner user's one.
       - name: Pack the snap
-        run: sudo env -i PATH="$PATH" HOME=/root LANG=C.UTF-8 snapcraft pack --destructive-mode
+        run: |
+          runtime="$(sudo mktemp -d)"
+          sudo env -i PATH="$PATH" HOME=/root LANG=C.UTF-8 XDG_RUNTIME_DIR="$runtime" snapcraft pack --destructive-mode
       - name: Install the snap and run logbrew --version
         run: |
           sudo snap install --dangerous --classic "logbrew_${VERSION}_${ARCH}.snap"
