@@ -54,7 +54,7 @@ jobs:
           sudo env -i PATH="$PATH" HOME=/root LANG=C.UTF-8 XDG_RUNTIME_DIR="$runtime" snapcraft pack --destructive-mode
       - name: Install the snap and run logbrew --version
         run: |
-          sudo snap install --dangerous --classic "logbrew_${VERSION}_${ARCH}.snap"
+          sudo snap install --dangerous "logbrew_${VERSION}_${ARCH}.snap"
           [[ "$(/snap/bin/logbrew --version)" == "logbrew $VERSION" ]]
       - name: Upload to the Snap Store stable channel
         if: ${{ inputs.publish }}

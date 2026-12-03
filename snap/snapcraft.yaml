@@ -23,10 +23,11 @@ contact: support@logbrew.co
 license: MIT
 base: core24
 grade: stable
-# logbrew setup runs the project's own package manager (npm, pip, go, and
-# others) and reads projects anywhere on disk. Strict confinement can run
-# neither host programs nor read outside the home directory.
-confinement: classic
+# The Snap Store keeps classic confinement for verified publishers and
+# long-standing projects, so the snap is strict. A strict snap cannot run host
+# programs. In the snap, logbrew setup writes its files, but its install step
+# fails and shows the package manager command for you to run.
+confinement: strict
 adopt-info: logbrew
 
 platforms:
@@ -36,14 +37,18 @@ platforms:
 apps:
   logbrew:
     command: bin/logbrew
+    # network-bind takes the loopback sign-in callback. desktop opens the
+    # sign-in page in the browser.
+    plugs:
+      - desktop
+      - home
+      - network
+      - network-bind
 
 parts:
   logbrew:
-    # The release binary from scripts/linux-release-binaries.sh, unchanged
-    # except for the loader path that classic confinement points at core24.
+    # The release binary from scripts/linux-release-binaries.sh, unchanged.
     plugin: nil
-    build-attributes:
-      - enable-patchelf
     override-build: |
       install -D -m 0755 "$CRAFT_PROJECT_DIR/target/linux-release/$CRAFT_ARCH_BUILD_FOR/logbrew" "$CRAFT_PART_INSTALL/bin/logbrew"
       craftctl set version="$("$CRAFT_PART_INSTALL/bin/logbrew" --version | cut -d ' ' -f 2)"
