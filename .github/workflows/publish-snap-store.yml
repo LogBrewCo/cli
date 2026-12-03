@@ -1,0 +1,64 @@
+name: Publish Snap Store
+
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Release to package; empty packages the latest release and publishes nothing
+        type: string
+        default: ""
+      publish:
+        type: boolean
+        default: false
+    secrets:
+      SNAPCRAFT_STORE_CREDENTIALS:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  snap:
+    name: snap (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      ARCH: ${{ matrix.arch }}
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the attested release binary
+        run: |
+          bash scripts/linux-release-binaries.sh "$RELEASE_TAG" target/linux-release "$ARCH"
+          cat target/linux-release/release.env >> "$GITHUB_ENV"
+      - name: Install Snapcraft
+        run: sudo snap install snapcraft --classic --channel=9.x/stable
+      # The runner is Ubuntu 24.04, the same release as the core24 base, so
+      # Snapcraft packs on the host instead of in a container.
+      - name: Pack the snap
+        run: sudo snapcraft pack --destructive-mode
+      - name: Install the snap and run logbrew --version
+        run: |
+          sudo snap install --dangerous --classic "logbrew_${VERSION}_${ARCH}.snap"
+          [[ "$(/snap/bin/logbrew --version)" == "logbrew $VERSION" ]]
+      - name: Upload to the Snap Store stable channel
+        if: ${{ inputs.publish }}
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: |
+          if [[ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]]; then
+            printf '::notice title=Snap Store publish skipped::Add the SNAPCRAFT_STORE_CREDENTIALS repository secret to publish the logbrew snap.\n'
+            exit 0
+          fi
+          snapcraft upload --release=stable "logbrew_${VERSION}_${ARCH}.snap"

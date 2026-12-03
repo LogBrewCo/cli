@@ -58,6 +58,7 @@ fi
 ruby scripts/test-prepare-homebrew-formula.rb 2>&1 | tee "$logs/test-prepare-homebrew-formula" || failed test-prepare-homebrew-formula
 bash scripts/test-release-preflight.sh 2>&1 | tee "$logs/test-release-preflight" || failed test-release-preflight
 bash scripts/test-install-dist.sh 2>&1 | tee "$logs/test-install-dist" || failed test-install-dist
+bash scripts/test-linux-release-binaries.sh 2>&1 | tee "$logs/test-linux-release-binaries" || failed test-linux-release-binaries
 python3 scripts/test-installed-release-attestation.py 2>&1 | tee "$logs/test-installed-release-attestation" || failed test-installed-release-attestation
 python3 scripts/test-installed-release-attestation-workflow.py 2>&1 | tee "$logs/test-installed-release-attestation-workflow" || failed test-installed-release-attestation-workflow
 ) &

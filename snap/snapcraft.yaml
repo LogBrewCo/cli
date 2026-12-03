@@ -1,0 +1,48 @@
+name: logbrew
+title: LogBrew CLI
+summary: Error tracking, logs, and performance monitoring from your terminal
+description: |
+  LogBrew puts error tracking, log management, and application performance
+  monitoring in one tool. It groups errors into issues and links each one to
+  its logs, trace, release, and affected users. The `logbrew` command brings
+  that data to your terminal, your CI jobs, and any AI coding agent.
+
+  - `logbrew setup` installs the LogBrew SDK in your project, writes the key,
+    adds the init code, and sends a test event
+  - Read issues, logs, traces, and releases, with stable JSON for scripts
+  - Record deploys and upload iOS dSYM and Android debug files from CI
+  - Connect your AI coding agent to the hosted MCP server
+
+  Every feature is on every plan. The generous free tier includes 100k errors
+  and 50 GB of logs a month with unlimited team members, and needs no card.
+  Sign up at https://logbrew.co
+website: https://logbrew.co
+source-code: https://github.com/LogBrewCo/cli
+issues: https://github.com/LogBrewCo/cli/issues
+license: MIT
+base: core24
+grade: stable
+# logbrew setup runs the project's own package manager (npm, pip, go, and
+# others) and reads projects anywhere on disk. Strict confinement can run
+# neither host programs nor read outside the home directory.
+confinement: classic
+adopt-info: logbrew
+
+platforms:
+  amd64:
+  arm64:
+
+apps:
+  logbrew:
+    command: bin/logbrew
+
+parts:
+  logbrew:
+    # The release binary from scripts/linux-release-binaries.sh, unchanged
+    # except for the loader path that classic confinement points at core24.
+    plugin: nil
+    build-attributes:
+      - enable-patchelf
+    override-build: |
+      install -D -m 0755 "$CRAFT_PROJECT_DIR/target/linux-release/$CRAFT_ARCH_BUILD_FOR/logbrew" "$CRAFT_PART_INSTALL/bin/logbrew"
+      craftctl set version="$("$CRAFT_PART_INSTALL/bin/logbrew" --version | cut -d ' ' -f 2)"

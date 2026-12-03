@@ -1,0 +1,95 @@
+name: Publish Docker Hub
+
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Release to package; empty packages the latest release and publishes nothing
+        type: string
+        default: ""
+      publish:
+        type: boolean
+        default: false
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      ARCH: ${{ matrix.arch }}
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the attested release binary
+        run: |
+          bash scripts/linux-release-binaries.sh "$RELEASE_TAG" target/linux-release "$ARCH"
+          cat target/linux-release/release.env >> "$GITHUB_ENV"
+      - name: Build the image
+        run: docker build --platform "linux/$ARCH" --file docker/Dockerfile --build-arg VERSION --build-arg REVISION --build-arg CREATED --tag logbrew-cli:test target/linux-release
+      - name: Run logbrew --version in the image
+        run: |
+          [[ "$(docker run --rm logbrew-cli:test --version)" == "logbrew $VERSION" ]]
+          [[ "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}/{{ .Architecture }}' logbrew-cli:test)" == "$VERSION/$ARCH" ]]
+
+  publish:
+    needs: image
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - name: Check the Docker Hub secrets
+        id: secrets
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [[ -n "$DOCKERHUB_USERNAME" && -n "$DOCKERHUB_TOKEN" ]]; then
+            printf 'ready=true\n' >> "$GITHUB_OUTPUT"
+          else
+            printf '::notice title=Docker Hub publish skipped::Add the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN repository secrets to publish logbrew/cli.\n'
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.secrets.outputs.ready == 'true' }}
+        with:
+          persist-credentials: false
+      - name: Fetch the attested release binaries
+        if: ${{ steps.secrets.outputs.ready == 'true' }}
+        run: |
+          bash scripts/linux-release-binaries.sh "$RELEASE_TAG" target/linux-release amd64 arm64
+          cat target/linux-release/release.env >> "$GITHUB_ENV"
+      # The Dockerfile only copies files, so one builder makes both platforms
+      # without emulation.
+      - name: Push logbrew/cli for linux/amd64 and linux/arm64
+        if: ${{ steps.secrets.outputs.ready == 'true' }}
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          docker buildx create --name logbrew-publish --driver docker-container --driver-opt image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c --use
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          trap 'docker logout' EXIT
+          docker buildx build --platform linux/amd64,linux/arm64 --provenance mode=max --file docker/Dockerfile --build-arg VERSION --build-arg REVISION --build-arg CREATED --tag "logbrew/cli:$VERSION" --tag logbrew/cli:latest --push target/linux-release
+          [[ "$(docker run --rm --pull always "logbrew/cli:$VERSION" --version)" == "logbrew $VERSION" ]]

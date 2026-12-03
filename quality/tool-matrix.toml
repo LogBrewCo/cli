@@ -134,7 +134,7 @@ risk = "regressions in the gate, release preflight, installer attestation, publi
 tool = "repository test scripts"
 version = "repository"
 unpinned = "repository scripts, versioned by commit"
-commands = ["scripts/check-all.sh", "scripts/test-check-all.sh", "scripts/test-check-sdk-versions.sh", "scripts/cargo-audit-version.sh", "scripts/test-release-preflight.sh", "scripts/test-installed-release-attestation.py", "scripts/test-installed-release-attestation-workflow.py", "scripts/test-real-user-public-install-smoke.py", "scripts/npm-packages.sh", "release-tooling/scripts/validate-publish-boundary.sh", "cargo-home/bin/logbrew"]
+commands = ["scripts/check-all.sh", "scripts/test-check-all.sh", "scripts/test-check-sdk-versions.sh", "scripts/cargo-audit-version.sh", "scripts/test-release-preflight.sh", "scripts/test-installed-release-attestation.py", "scripts/test-installed-release-attestation-workflow.py", "scripts/test-real-user-public-install-smoke.py", "scripts/npm-packages.sh", "scripts/test-linux-release-binaries.sh", "release-tooling/scripts/validate-publish-boundary.sh", "cargo-home/bin/logbrew"]
 runs_in = "CI check job; release and publish workflows"
 config = "each script"
 conflicts = "none known"
@@ -161,12 +161,44 @@ replaces = "none"
 checked = 2026-11-19
 
 [[tool]]
+id = "container-image"
+risk = "a logbrew/cli image that does not run the attested release binary, reports another version, or misses linux/amd64 or linux/arm64"
+tool = "Docker on the runner for each architecture's build and run; BuildKit (moby/buildkit) for the two-platform push"
+version = "0.35.1"
+pins = [".github/workflows/publish-docker-hub.yml::moby/buildkit:v@VERSION@@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c", "docker/Dockerfile::FROM debian:trixie-slim@sha256:"]
+commands = ["docker", "scripts/linux-release-binaries.sh"]
+runs_in = "Release workflow, every pull request and release tag: builds the image on amd64 and arm64 and runs logbrew --version in it; on a release tag with the Docker Hub secrets set, pushes logbrew/cli:VERSION and latest"
+config = "docker/Dockerfile; Dependabot updates the Debian base digest"
+conflicts = "none known"
+exceptions = "none"
+runtime = "new; record from the first Release workflow runs"
+findings = "2026-12-03: scripts/linux-release-binaries.sh refused the v0.1.97 archive when checked against the v0.1.96 tag, against the CI workflow, and with 1 byte appended"
+replaces = "none"
+checked = 2026-12-03
+
+[[tool]]
+id = "snapcraft"
+risk = "a logbrew snap that does not install or run, or reports another version"
+tool = "Snapcraft, which packs the snap, and snapd on the runner, which installs it"
+version = "9.x"
+pins = [".github/workflows/publish-snap-store.yml::snapcraft --classic --channel=@VERSION@/stable"]
+commands = ["snapcraft"]
+runs_in = "Release workflow, every pull request and release tag: packs the snap on amd64 and arm64, installs it, and runs logbrew --version; on a release tag with SNAPCRAFT_STORE_CREDENTIALS set, uploads it to the stable channel"
+config = "snap/snapcraft.yaml"
+conflicts = "the snap pins a Snapcraft track, not a revision: the Snap Store installs only the newest revision of a channel"
+exceptions = "none"
+runtime = "new; record from the first Release workflow runs"
+findings = "none yet"
+replaces = "none"
+checked = 2026-12-03
+
+[[tool]]
 id = "release-actions"
 risk = "release artifact, attestation, and publishing supply chain"
 tool = "GitHub actions used by the release and publish workflows"
 version = "pinned in the workflows"
 unpinned = "each workflow pins the commit with a version comment; the check requires one such pin per action"
-uses = ["actions/attest-build-provenance", "actions/download-artifact", "actions/upload-artifact", "rust-lang/crates-io-auth-action", "./.github/workflows/publish-npm-trusted.yml", "./.github/workflows/publish-homebrew-tap.yml", "actions/checkout"]
+uses = ["actions/attest-build-provenance", "actions/download-artifact", "actions/upload-artifact", "rust-lang/crates-io-auth-action", "./.github/workflows/publish-npm-trusted.yml", "./.github/workflows/publish-homebrew-tap.yml", "./.github/workflows/publish-docker-hub.yml", "./.github/workflows/publish-snap-store.yml", "actions/checkout"]
 commands = ["cargo publish"]
 runs_in = "every workflow (checkout); release and publish workflows"
 config = "release.yml, publish-*.yml"

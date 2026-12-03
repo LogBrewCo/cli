@@ -30,3 +30,5 @@ rules:
       # reusable workflow call. The release workflow keeps ./ until it does.
       - release.yml:281
       - release.yml:295
+      - release.yml:309
+      - release.yml:322
