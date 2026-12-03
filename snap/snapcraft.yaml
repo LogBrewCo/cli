@@ -19,6 +19,7 @@ description: |
 website: https://logbrew.co
 source-code: https://github.com/LogBrewCo/cli
 issues: https://github.com/LogBrewCo/cli/issues
+contact: support@logbrew.co
 license: MIT
 base: core24
 grade: stable
