@@ -13,11 +13,19 @@ on:
 
 permissions: {}
 
+# A newer push replaces a run that has not finished, so a burst of merges
+# spends the API rate limit on 1 run.
+concurrency:
+  group: scorecard-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   analysis:
     name: Scorecard analysis
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # A run takes about 1 minute. When the API rate limit is spent, Scorecard
+    # waits for the reset, which can be up to 60 minutes away.
+    timeout-minutes: 65
     permissions:
       contents: read
       actions: read
