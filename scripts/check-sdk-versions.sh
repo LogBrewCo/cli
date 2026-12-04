@@ -8,6 +8,7 @@ SOURCE="${LOGBREW_SETUP_SOURCE:-$ROOT_DIR/src/setup.rs}"
 SDK_REPOSITORY="${LOGBREW_SDK_REPOSITORY:-https://github.com/LogBrewCo/sdk.git}"
 # LOGBREW_REGISTRY_URL points every registry at one server, for tests.
 MAVEN_URL="${LOGBREW_REGISTRY_URL:-https://repo1.maven.org}"
+MAVEN_SEARCH_URL="${LOGBREW_REGISTRY_URL:-https://central.sonatype.com}"
 RUBYGEMS_URL="${LOGBREW_REGISTRY_URL:-https://rubygems.org}"
 NUGET_URL="${LOGBREW_REGISTRY_URL:-https://api.nuget.org}"
 
@@ -16,6 +17,15 @@ NUGET_URL="${LOGBREW_REGISTRY_URL:-https://api.nuget.org}"
 # doubling delay (1 s, 2 s, 4 s ... 128 s), for up to 5 minutes. It does not
 # retry a 404, so a package missing from the registry fails at once.
 fetch() { curl -fsSL --retry 8 --retry-max-time 300 --retry-connrefused --max-time 30 "$1"; }
+# Maven Central limits busy networks for minutes, and retries keep the limit in
+# place (https://central.sonatype.org/faq/429-error/). So a failed metadata read
+# is not retried: Maven Central search, a separate service, answers instead.
+maven_versions() {
+  curl -fsSL --max-time 30 "$MAVEN_URL/maven2/co/logbrew/$1/maven-metadata.xml" |
+    sed -nE 's#.*<version>([^<]+)</version>.*#\1#p' ||
+    fetch "$MAVEN_SEARCH_URL/solrsearch/select?q=g:co.logbrew+AND+a:$1&core=gav&rows=200&wt=json" |
+    jq -r '.response.docs[].v'
+}
 newest() { grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1; }
 newest_tag() {
   git ls-remote --tags --refs "$SDK_REPOSITORY" "refs/tags/$1*" | sed -E "s#^.*refs/tags/$1##" | newest
@@ -38,8 +48,7 @@ check() {
   fi
 }
 
-check JAVA_SDK_VERSION "$(fetch "$MAVEN_URL/maven2/co/logbrew/logbrew-sdk/maven-metadata.xml" |
-  sed -nE 's#.*<version>([^<]+)</version>.*#\1#p' | newest)"
+check JAVA_SDK_VERSION "$(maven_versions logbrew-sdk | newest)"
 check RUBY_SDK_VERSION "$(fetch "$RUBYGEMS_URL/api/v1/versions/logbrew-sdk.json" |
   jq -r '.[] | select(.prerelease | not) | .number' | newest)"
 check ASPNETCORE_VERSION "$(fetch "$NUGET_URL/v3-flatcontainer/logbrew.aspnetcore/index.json" |
