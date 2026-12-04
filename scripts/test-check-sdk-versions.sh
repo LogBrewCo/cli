@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Proves check-sdk-versions.sh waits out a registry that answers 429 Too Many
-# Requests, fails at once on a package the registry does not have (404), passes
-# on the current source, and catches a seeded stale version.
+# Proves check-sdk-versions.sh reads Maven Central search once when Maven
+# Central answers 429 Too Many Requests, waits out a registry that sends
+# Retry-After, fails at once on a package the registry does not have (404),
+# passes on the current source, and catches a seeded stale version.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -31,8 +32,9 @@ for tag in v1.2.3 objc/logbrew-objc/v1.2.3 cpp/logbrew-cpp/v1.2.3; do
   git -C "$work/sdk" tag "$tag"
 done
 
-# Maven answers 429 without Retry-After 4 times, RubyGems answers 429 with
-# Retry-After: 3 once, and NuGet does not have the package.
+# Maven Central answers every request with 429 and its search answers at once,
+# RubyGems answers 429 with Retry-After: 3 once, and NuGet does not have the
+# package.
 python3 - "$work/port" "$work/requests.log" <<'PY' &
 import http.server
 import os
@@ -41,7 +43,8 @@ import time
 
 port_file, log_file = sys.argv[1:]
 routes = {
-    "/maven2/co/logbrew/logbrew-sdk/maven-metadata.xml": (4, None, "<metadata><versioning><versions><version>1.2.3</version></versions></versioning></metadata>"),
+    "/maven2/co/logbrew/logbrew-sdk/maven-metadata.xml": (float("inf"), None, ""),
+    "/solrsearch/select?q=g:co.logbrew+AND+a:logbrew-sdk&core=gav&rows=200&wt=json": (0, None, '{"response":{"docs":[{"v":"1.2.2"},{"v":"1.2.3"}]}}'),
     "/api/v1/versions/logbrew-sdk.json": (1, "3", '[{"number":"1.2.3","prerelease":false}]'),
 }
 seen = {}
@@ -95,8 +98,10 @@ fi
 [[ "$output" != *JAVA_SDK_VERSION* && "$output" != *RUBY_SDK_VERSION* ]] ||
   fail "a rate-limited registry failed the check:"$'\n'"$output"
 requests() { grep -c " $1\$" "$work/requests.log" || true; }
-[[ "$(requests /maven2/co/logbrew/logbrew-sdk/maven-metadata.xml)" == 5 ]] ||
-  fail "expected 5 Maven requests (4 limited, 1 served)"
+[[ "$(requests /maven2/co/logbrew/logbrew-sdk/maven-metadata.xml)" == 1 ]] ||
+  fail "a rate-limited Maven Central was retried"
+[[ "$(requests '/solrsearch/select?q=g:co.logbrew+AND+a:logbrew-sdk&core=gav&rows=200&wt=json')" == 1 ]] ||
+  fail "expected 1 Maven Central search request"
 [[ "$(requests /api/v1/versions/logbrew-sdk.json)" == 2 ]] ||
   fail "expected 2 RubyGems requests (1 limited, 1 served)"
 [[ "$(requests /v3-flatcontainer/logbrew.aspnetcore/index.json)" == 1 ]] ||
