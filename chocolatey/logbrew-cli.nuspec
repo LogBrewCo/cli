@@ -7,7 +7,8 @@
     <authors>LogBrew</authors>
     <owners>LogBrew</owners>
     <projectUrl>https://docs.logbrew.co/guides/cli</projectUrl>
-    <iconUrl>https://raw.githubusercontent.com/LogBrewCo/sdk/main/assets/brand/app-store-icon-1024.png</iconUrl>
+    <iconUrl>https://cdn.jsdelivr.net/gh/LogBrewCo/sdk@v0.1.26/assets/brand/app-store-icon-1024.png</iconUrl>
+    <copyright>Copyright (c) 2026 LogBrew</copyright>
     <licenseUrl>https://github.com/LogBrewCo/cli/blob/main/LICENSE</licenseUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <projectSourceUrl>https://github.com/LogBrewCo/cli</projectSourceUrl>
