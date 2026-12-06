@@ -115,7 +115,8 @@ jobs:
           PUBLIC_GUARD_REQUIRE_TERMS: "1"
         shell: bash
         run: |
-          printf '%s\n' "$ANNOUNCEMENT_BODY" > "$RUNNER_TEMP/notes.txt"
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body > "$RUNNER_TEMP/notes.txt"
+          printf '\n%s\n' "$ANNOUNCEMENT_BODY" >> "$RUNNER_TEMP/notes.txt"
           printf '%s\n' "$ANNOUNCEMENT_TITLE" > "$RUNNER_TEMP/title.txt"
           bash scripts/public-guard.sh text release-title="$RUNNER_TEMP/title.txt" release-notes="$RUNNER_TEMP/notes.txt"
           release_args=()
