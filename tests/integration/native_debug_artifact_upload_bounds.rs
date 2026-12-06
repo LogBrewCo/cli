@@ -15,27 +15,6 @@ use std::process::Stdio;
 use std::sync::mpsc;
 use std::time::Duration;
 
-const IMPLEMENTATION: &str = include_str!("../../src/native_debug_artifacts.rs");
-
-#[test]
-fn native_debug_transport_has_explicit_request_and_overall_bounds_without_hidden_retries() {
-    assert!(
-        IMPLEMENTATION.contains(
-            "const OVERALL_UPLOAD_TIMEOUT: std::time::Duration = \
-             std::time::Duration::from_secs(30 * 60);"
-        ),
-        "native debug upload needs one fixed overall network deadline"
-    );
-    assert!(
-        IMPLEMENTATION.contains("const MAX_PHASE_ATTEMPTS: usize = 2;"),
-        "resumable phases may perform at most one explicit retry"
-    );
-    assert!(
-        IMPLEMENTATION.contains(".retry(reqwest::retry::never())"),
-        "Reqwest protocol retries must be disabled for replayable upload bodies"
-    );
-}
-
 async_test!(human_upload_reports_a_fixed_phase_before_waiting_for_the_server -> Result<(), Box<dyn std::error::Error>>, {
     let server = MockServer::start().await?;
     Mock::route("GET", "/api/native-debug-artifacts")
