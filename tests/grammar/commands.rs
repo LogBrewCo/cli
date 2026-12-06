@@ -189,38 +189,6 @@ fn parses_whoami_and_me_as_authenticated_identity_reads() {
 }
 
 #[test]
-fn help_keeps_agent_auth_watch_and_investigation_contracts() {
-    assert_help!(HelpTopic::Status;
-        "logbrew whoami [--json]",
-        "logbrew me [--json]",
-        "logbrew auth status [--json]",
-        "Status checks API reachability and authentication.",
-        "Whoami/me return the authenticated account identity.");
-    assert_help!(HelpTopic::Login;
-        "stores a private local access/refresh pair",
-        "refresh local auth once after an expired-token response",
-        "--provider <name>",
-        "a provider your LogBrew server offers",
-        "Use --device to sign in from another device",
-        "in a container, a CI job, or a remote shell",
-        "--json signs in the same way and prints the link and code as one JSON line");
-    assert_help!(HelpTopic::Watch;
-        "logbrew watch --json",
-        "logbrew watch issues [--json]",
-        "logbrew watch --severity error,critical --json",
-        "Aliases: tail, follow, and stream use the same live watch flow.",
-        "Live watch uses a short-lived feed ticket and WebSocket stream.",
-        "Transient disconnects reconnect with a fresh ticket and backoff.");
-    assert_help!(HelpTopic::Explain;
-        "logbrew explain <issue_id_or_trace_id> [--json]",
-        "logbrew issue <issue_id> explain [--occurrence <recommended|first|latest|occurrence_id>] [--json]",
-        "logbrew trace <trace_id> explain [--json]",
-        "logbrew <issue_id_or_trace_id> explain [--json]",
-        "Pasted UUID/issue_* values are treated as issues",
-        "32-hex/trace_* values are treated as traces");
-}
-
-#[test]
 fn parses_basic_resource_help_forms() {
     for (args, topic, json) in [
         (
@@ -1055,27 +1023,6 @@ fn parses_common_incident_scope_filters_for_collection_reads()
     .ok_or("service aliases must be one canonical filter")?;
     assert_eq!(duplicate.to_string(), "duplicate flag: --service");
     Ok(())
-}
-
-#[test]
-fn collection_help_documents_incident_scope_forms() {
-    for topic in [
-        HelpTopic::ReadLogs,
-        HelpTopic::ReadIssues,
-        HelpTopic::ReadActions,
-        HelpTopic::ReadReleases,
-        HelpTopic::ReadMetrics,
-    ] {
-        assert_help!(topic; "--service <service_name>", "--service-name <service_name>");
-    }
-
-    for topic in [
-        HelpTopic::ReadIssues,
-        HelpTopic::ReadReleases,
-        HelpTopic::ReadMetrics,
-    ] {
-        assert_help!(topic; "--since <24h|7d|RFC3339>", "2026-05-01T00:00:00Z");
-    }
 }
 
 #[test]

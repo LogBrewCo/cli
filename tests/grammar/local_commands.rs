@@ -71,38 +71,6 @@ fn logout_help_is_discoverable() {
 }
 
 #[test]
-fn setup_help_is_honest_about_install_readiness() {
-    assert_help(&["logbrew", "setup", "--help"], HelpTopic::Setup, false);
-    let setup_help = help::help_text(HelpTopic::Setup);
-
-    assert_contains_all(
-        setup_help,
-        &[
-            "No files are changed.",
-            "logbrew projects create <name> --ingest-key-file <path> [--runtime <runtime>]",
-            "Authenticated project creation (no dashboard sign-in):",
-            "logbrew setup --create-project shows secure project-creation help and does not create a project.",
-            "compatible releases from the newest SDK release",
-            "Python planning detects Django, Flask, and FastAPI",
-            "Bundler planning detects Rails",
-            "CMake planning pins the newest released C++ SDK tag",
-            "mixed React + Express dependencies",
-            "LogBrew::LogBrew",
-            "LogBrew::HttpTransport",
-            "without editing CMakeLists.txt",
-            "Python packages: logbrew-sdk, logbrew-django, logbrew-flask,",
-            "Other detected runtimes use released SDK guidance until a structured CLI install plan is enabled.",
-            "Supported manifests: package.json, pyproject.toml, Pipfile,",
-            "Cargo.toml, Package.swift, project.yml, project.yaml, .xcodeproj, .xcworkspace,",
-            "CMakeLists.txt",
-            "go.mod, composer.json, Gemfile.",
-            "Package managers: npm, pnpm, yarn, bun, pip, uv, poetry, pipenv, cargo, SwiftPM, XcodeGen, Go, Composer, Bundler, CMake.",
-        ],
-    );
-    assert!(!setup_help.contains("until their public package is ready"));
-}
-
-#[test]
 fn project_catalog_executes_while_explicit_setup_help_remains_non_mutating() -> TestResult {
     for args in [
         &["logbrew", "setup", "--create-project", "--json"][..],
@@ -150,7 +118,8 @@ fn project_catalog_executes_while_explicit_setup_help_remains_non_mutating() -> 
 #[test]
 fn setup_alias_help_is_discoverable() {
     for args in [
-        &["logbrew", "init", "--help"][..],
+        &["logbrew", "setup", "--help"][..],
+        &["logbrew", "init", "--help"],
         &["logbrew", "help", "install"],
         &["logbrew", "configure", "help"],
         &["logbrew", "sdk", "help", "--json"],

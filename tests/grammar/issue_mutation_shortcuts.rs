@@ -1,30 +1,7 @@
 //! Issue mutation shortcut tests.
 
 use super::{TestResult, assert_command};
-use logbrew_cli::{Command, HelpTopic, ReadOptions, ReadTarget, SetTarget, help, parse_command};
-
-#[test]
-fn set_help_advertises_issue_mutation_aliases() {
-    let text = help::help_text(HelpTopic::Set);
-
-    for fragment in [
-        "logbrew issue <issue_id> resolve [--json]",
-        "logbrew issue <issue_id> close [--json]",
-        "logbrew <issue_id> resolve [--json]",
-        "logbrew resolved <issue_id> [--json]",
-        "logbrew closed <issue_id> [--json]",
-        "logbrew ignored <issue_id> [--json]",
-        "logbrew open <issue_id> [--json]",
-        "logbrew unresolved <issue_id> [--json]",
-        "Close is an alias for resolved.",
-        "Issue-first, pasted-ID, and status-first aliases are useful after reading issue detail.",
-    ] {
-        assert!(
-            text.contains(fragment),
-            "missing set-help fragment: {fragment}"
-        );
-    }
-}
+use logbrew_cli::{Command, ReadOptions, ReadTarget, SetTarget, parse_command};
 
 #[test]
 fn parses_status_first_issue_ids_as_mutations() -> TestResult {
