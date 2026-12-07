@@ -283,9 +283,9 @@ uses = ["zizmorcore/zizmor-action"]
 runs_in = "zizmor workflow: every pull request and push to main"
 config = ".github/zizmor.yml; regular persona with online audits; every finding fails the run"
 conflicts = "none known"
-exceptions = ".github/zizmor.yml gives each reason: dangerous-triggers in public-guard.yml and public-text-guard.yml (the guard needs the term list on fork pull requests and never runs their content); self-repository in release.yml (actionlint 1.7.12 rejects the $/ form of a reusable workflow call); github-env and adhoc-packages in action.yml (the action installs the CLI version the caller picks and puts it on PATH)"
+exceptions = ".github/zizmor.yml gives each reason: dangerous-triggers in public-guard.yml and public-text-guard.yml (the guard needs the term list on fork pull requests and never runs their content); dangerous-triggers in rerun-unstarted.yml (it reruns CI jobs on main that never started and checks out nothing); self-repository in release.yml (actionlint 1.7.12 rejects the $/ form of a reusable workflow call); github-env and adhoc-packages in action.yml (the action installs the CLI version the caller picks and puts it on PATH)"
 runtime = "not yet recorded; the workflow is new"
-findings = "2026-11-21 before: 21 (3 dangerous-triggers, 3 dependabot-cooldown, 3 ref-version-mismatch, 2 secrets-inherit, 2 self-repository, 4 adhoc-packages, 1 template-injection, 1 cache-poisoning, 1 github-env, 1 artipacked); after: 0, with 10 ignored; a seeded workflow with template injection and an unpinned action fails the run. 2026-11-23: 7 ignored, since the npm-install job installs through npm ci"
+findings = "2026-11-21 before: 21 (3 dangerous-triggers, 3 dependabot-cooldown, 3 ref-version-mismatch, 2 secrets-inherit, 2 self-repository, 4 adhoc-packages, 1 template-injection, 1 cache-poisoning, 1 github-env, 1 artipacked); after: 0, with 10 ignored; a seeded workflow with template injection and an unpinned action fails the run. 2026-11-23: 7 ignored, since the npm-install job installs through npm ci. 2026-12-07: 8 ignored, with the workflow_run trigger of rerun-unstarted.yml"
 replaces = "none"
 checked = 2026-11-21
 
