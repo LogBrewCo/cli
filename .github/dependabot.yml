@@ -1,6 +1,7 @@
 # Dependabot checks every ecosystem daily and opens one grouped pull request per
 # ecosystem. It waits 7 days after a release, so a release that its publisher
-# pulls or replaces within a week never lands. Security updates do not wait.
+# pulls or replaces within a week never lands. Security updates do not wait,
+# and neither do npm releases for .github/npm.
 # scripts/check-dependabot.sh fails when a tracked manifest has no entry here.
 # Each entry sets commit-message so commits and pull request titles read
 # chore(deps): ...
@@ -42,6 +43,10 @@ updates:
       interval: daily
     cooldown:
       default-days: 7
+      # CI runs this npm only on the tarballs it builds. The packages that npm
+      # bundles get advisory fixes only in a new npm release, so take each npm
+      # release on the day it is published.
+      exclude: ["npm"]
     commit-message:
       prefix: chore
       include: scope
