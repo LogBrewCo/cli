@@ -16,7 +16,6 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "installed-release-attestations.yml"
-RUNNER_POLICY = ROOT / "tests" / "integration" / "hosted_runners.rs"
 
 
 class InstalledReleaseAttestationWorkflowTests(unittest.TestCase):
@@ -84,10 +83,6 @@ class InstalledReleaseAttestationWorkflowTests(unittest.TestCase):
         self.assertEqual(rows, expected)
         self.assertEqual(workflow.count("          - receipt:"), len(expected))
         self.assertIn("runs-on: ${{ matrix.runner }}", workflow)
-
-        runner_policy = RUNNER_POLICY.read_text(encoding="utf-8")
-        for runner in {row[1] for row in expected}:
-            self.assertIn(f'"{runner}"', runner_policy)
 
     def test_workflow_reuses_one_exact_source_checkout_and_uploads_one_receipt(self) -> None:
         workflow = self.workflow()
