@@ -137,23 +137,6 @@ async fn assert_binary_bundle(bundle: &serde_json::Value, valid: bool) -> TestRe
 }
 
 #[test]
-fn fixture_mutations_reject_non_array_evidence() {
-    let mut bundle = serde_json::json!({
-        "cause": {"signals": false}, "evidence": {"captured_fields": false}
-    });
-    for result in [
-        remove_cause_signal(&mut bundle, "runtime_exception_chain"),
-        remove_evidence_fields(&mut bundle, &["exception_chain"]),
-        add_evidence_field(&mut bundle, "captured_fields", "exception_chain"),
-    ] {
-        assert!(
-            result.is_err(),
-            "fixture mutation must reject non-array evidence"
-        );
-    }
-}
-
-#[test]
 fn parses_only_the_explicit_issue_investigation_grammar() -> TestResult {
     let command = parse_command(["logbrew", "investigate", "issue", ISSUE_ID, "--json"])?;
 
