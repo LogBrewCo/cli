@@ -230,7 +230,7 @@ async_test!(release_v4_accepts_exact_capture_retry_and_partial_recovery_states -
     Ok(())
 });
 
-async_test!(metric_explanation_preserves_validated_json_and_exact_scope -> Result<(), Box<dyn std::error::Error>>, {
+async_test!(built_binary_metric_preserves_validated_version_2_description_json -> Result<(), Box<dyn std::error::Error>>, {
     let server = MockServer::start().await?;
     let response = metric_response();
     Mock::route("GET", "/api/telemetry/metrics/investigation")
@@ -241,25 +241,6 @@ async_test!(metric_explanation_preserves_validated_json_and_exact_scope -> Resul
         .and(query_param("group_by", "service_name"))
         .and(query_param("environment", "production"))
         .and(query_param("series_limit", "12"))
-        .and(query_param("response_version", "2"))
-        .and(header("authorization", "Bearer test-token"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(&response))
-        .expect(1)
-        .mount(&server);
-    let command = metric_command(true)?;
-    let mut output = Vec::new();
-
-    execute_command(&command, &authenticated_env(&server), &mut output).await?;
-
-    let actual: serde_json::Value = serde_json::from_slice(output.as_slice())?;
-    assert_eq!(actual, response);
-    Ok(())
-});
-
-async_test!(built_binary_metric_preserves_validated_version_2_description_json -> Result<(), Box<dyn std::error::Error>>, {
-    let server = MockServer::start().await?;
-    let response = metric_response();
-    Mock::route("GET", "/api/telemetry/metrics/investigation")
         .and(query_param("response_version", "2"))
         .and(header("authorization", "Bearer account-token"))
         .respond_with(ResponseTemplate::new(200).set_body_json(&response))

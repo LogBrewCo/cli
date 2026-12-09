@@ -723,29 +723,26 @@ fn parses_prefix_help_words_as_real_user_topics() {
 }
 
 #[test]
-fn parses_device_login_forms_without_opening_a_browser() {
-    for args in [
-        &["logbrew", "login", "--no-open", "--json"][..],
-        &["logbrew", "login", "--device", "--json"],
-        &["logbrew", "--json", "auth", "login", "--device"],
-        &["logbrew", "login", "--json"],
-        &["logbrew", "--json", "login"][..],
-        &["logbrew", "--json", "auth", "login"][..],
-    ] {
-        assert_command(
-            args,
-            Command::Login {
-                provider: LoginProvider::GitHub,
-                open_browser: false,
-                json: true,
-            },
-        );
-    }
-}
-
-#[test]
-fn parses_login_provider_in_separate_or_inline_form() {
+fn parses_login_provider_and_browser_forms() {
     for (args, provider) in [
+        (
+            &["logbrew", "login", "--no-open", "--json"][..],
+            LoginProvider::GitHub,
+        ),
+        (
+            &["logbrew", "login", "--device", "--json"][..],
+            LoginProvider::GitHub,
+        ),
+        (
+            &["logbrew", "--json", "auth", "login", "--device"][..],
+            LoginProvider::GitHub,
+        ),
+        (&["logbrew", "login", "--json"][..], LoginProvider::GitHub),
+        (&["logbrew", "--json", "login"][..], LoginProvider::GitHub),
+        (
+            &["logbrew", "--json", "auth", "login"][..],
+            LoginProvider::GitHub,
+        ),
         (
             &["logbrew", "login", "--provider", "github"][..],
             LoginProvider::GitHub,

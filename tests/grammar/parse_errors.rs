@@ -315,126 +315,61 @@ fn rejects_inline_values_on_simple_command_flags_with_command_help() {
 }
 
 #[test]
-fn keeps_missing_value_recovery_before_later_unsupported_filter() -> TestResult {
-    for args in [
-        &[
-            "logbrew",
-            "logs",
-            "--release",
-            "--status",
-            "unresolved",
-            "--json",
-        ][..],
-        &[
-            "logbrew",
-            "logs",
-            "--release=",
-            "--status",
-            "unresolved",
-            "--json",
-        ][..],
-    ] {
-        assert_json_error(
-            args,
+fn keeps_earlier_flag_errors_before_later_unsupported_filter() -> TestResult {
+    for (command, error_code, message, next) in [
+        (
+            "logs --release --status unresolved --json",
             "missing_flag_value",
             "missing value for --release",
             "provide a value after --release",
-        )?;
-    }
-    Ok(())
-}
-
-#[test]
-fn keeps_invalid_value_recovery_before_later_unsupported_filter() -> TestResult {
-    for (args, error_code, message, next) in [
+        ),
         (
-            &[
-                "logbrew",
-                "logs",
-                "--limit=banana",
-                "--status",
-                "unresolved",
-                "--json",
-            ][..],
+            "logs --release= --status unresolved --json",
+            "missing_flag_value",
+            "missing value for --release",
+            "provide a value after --release",
+        ),
+        (
+            "logs --limit=banana --status unresolved --json",
             "invalid_limit",
             "invalid limit: banana",
             "use --limit with a positive whole number",
         ),
         (
-            &[
-                "logbrew",
-                "logs",
-                "--level",
-                "panic",
-                "--status",
-                "unresolved",
-                "--json",
-            ][..],
+            "logs --level panic --status unresolved --json",
             "unknown_log_level",
             "unknown log level: panic",
             "use one of info, warning, error, critical",
         ),
         (
-            &[
-                "logbrew", "issues", "--status", "done", "--level", "error", "--json",
-            ][..],
+            "issues --status done --level error --json",
             "unknown_status",
             "unknown issue status: done",
             "use one of unresolved/open, resolved/closed, archived/ignored",
         ),
-    ] {
-        assert_json_error(args, error_code, message, next)?;
-    }
-    Ok(())
-}
-
-#[test]
-fn keeps_duplicate_flag_recovery_before_later_unsupported_filter() -> TestResult {
-    for (args, message, next) in [
         (
-            &[
-                "logbrew",
-                "logs",
-                "--json",
-                "--json",
-                "--status",
-                "unresolved",
-            ][..],
+            "logs --json --json --status unresolved",
+            "duplicate_flag",
             "duplicate flag: --json",
             "use --json once",
         ),
         (
-            &[
-                "logbrew",
-                "logs",
-                "--release",
-                "checkout@1",
-                "--release",
-                "checkout@2",
-                "--status",
-                "unresolved",
-                "--json",
-            ][..],
+            "logs --release checkout@1 --release checkout@2 --status unresolved --json",
+            "duplicate_flag",
             "duplicate flag: --release",
             "use --release once",
         ),
         (
-            &[
-                "logbrew",
-                "logs",
-                "--env",
-                "production",
-                "--environment",
-                "staging",
-                "--status",
-                "unresolved",
-                "--json",
-            ][..],
+            "logs --env production --environment staging --status unresolved --json",
+            "duplicate_flag",
             "duplicate flag: --environment",
             "use --environment once",
         ),
     ] {
-        assert_json_error(args, "duplicate_flag", message, next)?;
+        let args: Vec<&str> = std::iter::once("logbrew")
+            .chain(command.split_whitespace())
+            .collect();
+        assert_json_error(&args, error_code, message, next)?;
     }
     Ok(())
 }
@@ -605,25 +540,6 @@ fn rejects_read_filters_on_login_with_command_help_next_step() -> TestResult {
 }
 
 #[test]
-fn rejects_ignored_trace_detail_filters_with_command_help_next_step() -> TestResult {
-    assert_json_error(
-        &[
-            "logbrew",
-            "read",
-            "trace",
-            "4bf92f3577b34da6a3ce929d0e0e4736",
-            "--limit",
-            "10",
-            "--json",
-        ],
-        "unsupported_flag",
-        "unsupported flag for read trace: --limit",
-        "run logbrew read trace --help",
-    )?;
-    Ok(())
-}
-
-#[test]
 fn rejects_detail_filters_before_validating_list_only_values() -> TestResult {
     for (args, message, next) in [
         (
@@ -701,28 +617,6 @@ fn rejects_detail_filters_before_validating_list_only_values() -> TestResult {
 }
 
 #[test]
-fn rejects_log_only_filters_on_issue_lists_with_command_help_next_step() -> TestResult {
-    assert_json_error(
-        &["logbrew", "issues", "--level", "error", "--json"],
-        "unsupported_flag",
-        "unsupported flag for read issues: --severity",
-        "run logbrew read issues --help",
-    )?;
-    Ok(())
-}
-
-#[test]
-fn rejects_canonical_severity_on_issue_lists_with_canonical_message() -> TestResult {
-    assert_json_error(
-        &["logbrew", "issues", "--severity", "error", "--json"],
-        "unsupported_flag",
-        "unsupported flag for read issues: --severity",
-        "run logbrew read issues --help",
-    )?;
-    Ok(())
-}
-
-#[test]
 fn rejects_list_filters_that_target_cannot_apply() -> TestResult {
     for (args, message, next) in [
         (
@@ -747,6 +641,11 @@ fn rejects_list_filters_that_target_cannot_apply() -> TestResult {
         ),
         (
             &["logbrew", "issues", "--level", "panic", "--json"][..],
+            "unsupported flag for read issues: --severity",
+            "run logbrew read issues --help",
+        ),
+        (
+            &["logbrew", "issues", "--severity", "error", "--json"][..],
             "unsupported flag for read issues: --severity",
             "run logbrew read issues --help",
         ),

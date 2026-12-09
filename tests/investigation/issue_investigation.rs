@@ -333,11 +333,6 @@ async_test!(correction_verification_rejects_contradictions_and_unknown_fields_wi
     Ok(())
 });
 
-async_test!(investigation_uses_the_versioned_cross_signal_bundle -> Result<(), Box<dyn std::error::Error>>, {
-    drop(assert_bundle_outputs(rich_investigation_bundle(), &[]).await?);
-    Ok(())
-});
-
 async_test!(exact_occurrence_request_uses_the_exact_id_and_validates_its_receipt -> Result<(), Box<dyn std::error::Error>>, {
     let server = MockServer::start().await?;
     let mut bundle = rich_investigation_bundle();

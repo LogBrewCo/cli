@@ -223,20 +223,21 @@ async_test!(typed_read_error_shape_is_fail_closed -> TestResult, {
 });
 
 #[test]
-fn writes_runtime_errors_as_json_for_agents() -> TestResult {
+fn writes_local_errors_with_fixed_next_steps_for_both_renderers() -> TestResult {
     let body: serde_json::Value =
         serde_json::from_str(&runtime_error_text(&RuntimeError::MissingToken)?)?;
     assert_eq!(body["ok"], false);
     assert_eq!(body["error"], "not_logged_in");
     assert_eq!(body["message"], "not logged in: run logbrew login");
     assert_eq!(body["next"], "run logbrew login");
-    Ok(())
-}
+    let mut output = Vec::new();
+    write_runtime_error(&RuntimeError::MissingToken, false, &mut output)?;
+    assert_eq!(
+        String::from_utf8(output)?,
+        "not logged in: run logbrew login\nNext: run logbrew login\n"
+    );
 
-#[test]
-fn writes_io_errors_as_json_with_local_next_step() -> TestResult {
     let error = RuntimeError::Io(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
-
     let body: serde_json::Value = serde_json::from_str(&runtime_error_text(&error)?)?;
     assert_eq!(body["ok"], false);
     assert_eq!(body["error"], "io_error");
@@ -259,20 +260,6 @@ async_test!(writes_http_errors_as_json_with_network_next_step -> TestResult, {
     assert_eq!(body["next"], "check LOGBREW_API_URL or network");
     Ok(())
 });
-
-#[test]
-fn writes_missing_token_errors_with_human_next_step() -> TestResult {
-    let mut output = Vec::new();
-
-    write_runtime_error(&RuntimeError::MissingToken, false, &mut output)?;
-
-    let text = String::from_utf8(output)?;
-    assert_eq!(
-        text,
-        "not logged in: run logbrew login\nNext: run logbrew login\n"
-    );
-    Ok(())
-}
 
 #[test]
 fn writes_api_fallbacks_for_both_renderers() -> TestResult {
