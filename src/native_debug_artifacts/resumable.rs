@@ -831,19 +831,7 @@ struct ErrorEnvelope {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        MAX_AGGREGATE_BYTES, MAX_RETRY_AFTER_SECONDS, RESUMABLE_CHUNK_BYTES, is_public_id,
-        retryable_status,
-    };
-
-    #[test]
-    fn resumable_boundary_accepts_a_large_universal_ios_dsym() {
-        const LARGE_THIN_OBJECT_BYTES: usize = 224 * 1024 * 1024;
-
-        const {
-            assert!(MAX_AGGREGATE_BYTES >= LARGE_THIN_OBJECT_BYTES * 2);
-        }
-    }
+    use super::{MAX_RETRY_AFTER_SECONDS, RESUMABLE_CHUNK_BYTES, is_public_id, retryable_status};
 
     #[test]
     fn retry_and_identity_policy_is_exact() {

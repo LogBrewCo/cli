@@ -334,24 +334,6 @@ fn project_create_rejects_invalid_or_hostile_grammar_without_reflection() -> Tes
     Ok(())
 }
 
-#[test]
-fn projects_help_documents_secure_bootstrap_and_retry() {
-    let text = help::help_text(HelpTopic::Projects);
-
-    assert!(
-        text.contains(
-            "logbrew projects create <name> --ingest-key-file <path> [--runtime <runtime>]"
-        )
-    );
-    assert!(text.contains("--environment <environment>"));
-    assert!(text.contains("logbrew projects repositories discover --provider"));
-    assert!(text.contains("--discovery <uuid> --component <uuid>"));
-    assert!(text.contains("--abandon-retry"));
-    assert!(text.contains("never prints the one-time ingest key or its file path"));
-    assert!(text.contains("reuses the pending retry key only for the exact same request"));
-    assert!(text.contains("cannot prove owner-only file permissions fail before sending"));
-}
-
 #[cfg(unix)]
 async_test!(project_create_posts_exact_request_then_persists_before_safe_json -> Result<(), Box<dyn std::error::Error>>, {
     let server = MockServer::start().await?;

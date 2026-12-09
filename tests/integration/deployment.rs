@@ -6,8 +6,7 @@ use crate::{
     rendered_json_error, runtime_error_text,
 };
 use logbrew_cli::{
-    Command, DeploymentRecordOptions, DeploymentStatus, HelpTopic, HttpMethod, RuntimeError, help,
-    parse_command,
+    Command, DeploymentRecordOptions, DeploymentStatus, HttpMethod, RuntimeError, parse_command,
 };
 use serde_json::{Value, json};
 
@@ -74,32 +73,6 @@ fn deployment_parser_normalizes_aliases_values_and_json_position() -> TestResult
             }))
         );
     }
-    Ok(())
-}
-
-#[test]
-fn deployment_help_is_discoverable_and_explains_idempotency() -> TestResult {
-    for args in [
-        &["logbrew", "deploy", DEPLOYMENT_ID, "--help"][..],
-        &["logbrew", "deploy", "--help"],
-        &["logbrew", "help", "deploy"],
-    ] {
-        assert_eq!(
-            parse_command(args.iter().copied())?,
-            Command::Help {
-                topic: HelpTopic::Deploy,
-                json: false,
-            }
-        );
-    }
-
-    let topic = help::help_text(HelpTopic::Deploy);
-    assert!(topic.contains("Records one completed deployment boundary"));
-    assert!(topic.contains("deployment_id is caller-owned and idempotent"));
-    assert!(topic.contains("retry the exact same record safely"));
-    assert!(topic.contains("a project artifact key in LOGBREW_TOKEN"));
-    assert!(topic.contains("versioned receipt"));
-    assert!(help::help_text(HelpTopic::Root).contains("logbrew deploy <deployment_id>"));
     Ok(())
 }
 

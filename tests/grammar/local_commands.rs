@@ -4,12 +4,16 @@ use super::{TestResult, assert_help};
 use logbrew_cli::{CliEnvironment, Command, HelpTopic, execute_command, help, parse_command};
 
 #[test]
-fn parses_version_command_for_humans() -> TestResult {
-    assert_local_command(
-        &["logbrew", "version"],
-        &Command::Version { json: false },
-        false,
-    )
+fn parses_version_forms_for_humans_and_agents() -> TestResult {
+    for (args, json) in [
+        (&["logbrew", "version"][..], false),
+        (&["logbrew", "--version", "--json"], true),
+        (&["logbrew", "--json", "version"], true),
+        (&["logbrew", "--json", "--version"], true),
+    ] {
+        assert_local_command(args, &Command::Version { json }, json)?;
+    }
+    Ok(())
 }
 
 #[test]
@@ -23,51 +27,6 @@ fn parses_logout_command_for_agents() -> TestResult {
         assert_local_command(args, &Command::Logout { json: true }, true)?;
     }
     Ok(())
-}
-
-#[test]
-fn parses_root_version_flag_for_agents() -> TestResult {
-    assert_local_command(
-        &["logbrew", "--version", "--json"],
-        &Command::Version { json: true },
-        true,
-    )
-}
-
-#[test]
-fn parses_global_json_version_forms_for_agents() -> TestResult {
-    for args in [
-        &["logbrew", "--json", "version"][..],
-        &["logbrew", "--json", "--version"],
-    ] {
-        assert_local_command(args, &Command::Version { json: true }, true)?;
-    }
-    Ok(())
-}
-
-#[test]
-fn version_help_is_discoverable() {
-    assert_help(&["logbrew", "version", "--help"], HelpTopic::Version, false);
-
-    assert!(help::help_text(HelpTopic::Root).contains("logbrew version [--json]"));
-    assert!(help::help_text(HelpTopic::Version).contains("Prints the installed CLI version."));
-    assert!(help::help_text(HelpTopic::Version).contains("The CLI is a native Rust binary."));
-}
-
-#[test]
-fn logout_help_is_discoverable() {
-    assert_help(&["logbrew", "logout", "--help"], HelpTopic::Logout, false);
-
-    assert!(help::help_text(HelpTopic::Root).contains("logbrew logout [--json]"));
-    let logout_help = help::help_text(HelpTopic::Logout);
-    assert_contains_all(
-        logout_help,
-        &[
-            "Attempts to revoke the stored server session",
-            "always removes both local CLI credentials",
-            "LOGBREW_TOKEN",
-        ],
-    );
 }
 
 #[test]

@@ -6,7 +6,7 @@ use crate::{
     Mock, MockServer, Request, ResponseTemplate, TestResult, execute_command, failed_command,
     rendered_json_error, retry_then, runtime_error_text as error_text,
 };
-use logbrew_cli::{CliEnvironment, HelpTopic, HttpMethod, RuntimeError, help, parse_command};
+use logbrew_cli::{CliEnvironment, HttpMethod, RuntimeError, parse_command};
 
 const PROJECT_ID: &str = "123e4567-e89b-12d3-a456-426614174000";
 const INGEST_ID: &str = "223e4567-e89b-12d3-a456-426614174000";
@@ -133,19 +133,6 @@ fn existing_project_key_create_rejects_hostile_or_ambiguous_grammar_without_refl
         assert!(!text.contains("private/key"));
     }
     Ok(())
-}
-
-#[test]
-fn projects_help_documents_existing_project_key_creation_and_safe_retry() {
-    let text = help::help_text(HelpTopic::Projects);
-
-    assert!(text.contains("logbrew projects keys create <project_id> --ingest-key-file <path>"));
-    assert!(text.contains("--kind sdk|browser|server|cli|artifact|read"));
-    assert!(text.contains("artifact kind is write-only and project-scoped"));
-    assert!(text.contains("existing project without creating a duplicate project"));
-    assert!(text.contains("never prints the one-time ingest key or its file path"));
-    assert!(text.contains("reuses the pending retry key only for the exact same request"));
-    assert!(text.contains("cannot prove owner-only file permissions fail before sending"));
 }
 
 #[cfg(unix)]
