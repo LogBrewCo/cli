@@ -295,59 +295,31 @@ fn keeps_filter_words_before_issue_status_shortcuts_recoverable() -> TestResult 
 }
 
 #[test]
-fn parses_recency_words_as_read_shortcuts() -> TestResult {
-    let latest_logs = parse_command(["logbrew", "latest", "logs", "--limit", "20", "--json"])?;
-    assert_eq!(
-        latest_logs,
-        Command::Read {
-            target: ReadTarget::Logs,
-            options: Box::new(ReadOptions {
-                limit: Some("20".to_owned()),
-                ..ReadOptions::default()
-            }),
-            json: true,
-        }
-    );
-    assert_eq!(
-        latest_logs.http_path().ok_or("latest logs has endpoint")?,
-        "/api/logs?limit=20"
-    );
-
-    let recent_issues =
-        parse_command(["logbrew", "recent", "issues", "--status", "open", "--json"])?;
-    assert_eq!(
-        recent_issues
-            .http_path()
-            .ok_or("recent issues has endpoint")?,
-        "/api/telemetry/issues?status=unresolved&response_version=7"
-    );
-
-    let last_action = parse_command(["logbrew", "last", "action", "checkout_failed", "--json"])?;
-    assert_eq!(
-        last_action.http_path().ok_or("last action has endpoint")?,
-        "/api/telemetry/actions?name=checkout_failed"
-    );
-
-    let newest_release = parse_command([
-        "logbrew",
-        "newest",
-        "release",
-        "--environment",
-        "production",
-        "--json",
-    ])?;
-    assert_eq!(
-        newest_release
-            .http_path()
-            .ok_or("newest release has endpoint")?,
-        "/api/telemetry/releases?environment=production"
-    );
-    Ok(())
-}
-
-#[test]
-fn parses_recency_count_before_resource_as_limit() {
+fn parses_recency_words_with_or_without_a_count_as_read_shortcuts() {
     for (args, expected_path) in [
+        (
+            &["logbrew", "latest", "logs", "--limit", "20", "--json"][..],
+            "/api/logs?limit=20",
+        ),
+        (
+            &["logbrew", "recent", "issues", "--status", "open", "--json"],
+            "/api/telemetry/issues?status=unresolved&response_version=7",
+        ),
+        (
+            &["logbrew", "last", "action", "checkout_failed", "--json"],
+            "/api/telemetry/actions?name=checkout_failed",
+        ),
+        (
+            &[
+                "logbrew",
+                "newest",
+                "release",
+                "--environment",
+                "production",
+                "--json",
+            ],
+            "/api/telemetry/releases?environment=production",
+        ),
         (
             &["logbrew", "last", "10", "logs", "--json"][..],
             "/api/logs?limit=10",

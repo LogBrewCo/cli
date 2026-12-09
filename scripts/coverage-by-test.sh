@@ -29,8 +29,9 @@ grep -h '^test result' "$out/run-1.log" | awk '{p += $4; f += $6} END {print "pa
 
 export CARGO_TARGET_DIR=$target/coverage-by-test/coverage
 tools=$(rustc +nightly --print sysroot)/lib/rustlib/$(rustc +nightly -vV | sed -n 's/^host: //p')/bin
+# Instrumented build scripts and test listings write profiles that no test owns; keep them out of the checkout.
 RUSTFLAGS="-C instrument-coverage -Z coverage-options=branch --cap-lints warn" \
-  cargo +nightly test --quiet --locked --all-features --lib --tests --examples --no-run --message-format=json | exes >"$out/exes"
+  LLVM_PROFILE_FILE="$out/unowned/%p-%m.profraw" cargo +nightly test --quiet --locked --all-features --lib --tests --examples --no-run --message-format=json | exes >"$out/exes"
 # Tests start the CLI with a cleared environment, so a wrapper names each CLI profile after the
 # test process that started it.
 bin=$CARGO_TARGET_DIR/debug/logbrew real=$CARGO_TARGET_DIR/debug/logbrew.real
@@ -41,7 +42,7 @@ chmod +x "$bin"
 { echo "$real"; awk '{print "-object"; print}' "$out/exes"; } >"$out/objects"
 rm -rf "$out/profiles" "$out/cli" "$out/tests" && mkdir -p "$out/profiles" "$out/cli" "$out/tests"
 while read -r exe; do
-  "$exe" --list --format terse | sed -n 's/: test$//p' | sed "s|^|$exe	|"
+  LLVM_PROFILE_FILE="$out/unowned/%p-%m.profraw" "$exe" --list --format terse | sed -n 's/: test$//p' | sed "s|^|$exe	|"
 done <"$out/exes" >"$out/test-list"
 
 one() {
@@ -72,4 +73,4 @@ objects=()
 while read -r object; do objects+=("$object"); done <"$out/objects"
 "$tools/llvm-cov" report -summary-only -instr-profile "$out/all.profdata" \
   -ignore-filename-regex='(\.cargo/registry|/rustc/|/tests/)' "${objects[@]}" | tail -n 1 >"$out/total"
-rm -rf "$out/profiles" "$out/cli"
+rm -rf "$out/profiles" "$out/cli" "$out/unowned"
