@@ -56,9 +56,10 @@ one() {
   seconds=$(echo "$(now) - $start" | bc)
   if [[ -d "$out/cli/$pid" ]]; then mv "$out/cli/$pid"/*.profraw "$dir"/ 2>/dev/null || true; rm -rf "$out/cli/$pid"; fi
   "$tools/llvm-profdata" merge -sparse "$dir"/*.profraw -o "$dir/profdata"
-  # shellcheck disable=SC2046
+  objects=()
+  while read -r object; do objects+=("$object"); done <"$out/objects"
   "$tools/llvm-cov" export -format=lcov -instr-profile "$dir/profdata" \
-    -ignore-filename-regex='(\.cargo/registry|/rustc/|/tests/)' $(cat "$out/objects") >"$dir/lcov"
+    -ignore-filename-regex='(\.cargo/registry|/rustc/|/tests/)' "${objects[@]}" >"$dir/lcov"
   python3 -I "$root/scripts/coverage_by_test.py" reduce "$dir/lcov" "$out/tests/$id.json" "$exe" "$name" "$status" "$seconds"
   rm -f "$dir"/*.profraw "$dir/lcov"
 }
@@ -67,7 +68,8 @@ export out tools root
 tr '\n' '\0' <"$out/test-list" | xargs -0 -n 1 -P "$jobs" bash -c 'one "$1"' sh
 find "$out/profiles" -name profdata >"$out/profdata-list"
 "$tools/llvm-profdata" merge -sparse -f "$out/profdata-list" -o "$out/all.profdata"
-# shellcheck disable=SC2046
+objects=()
+while read -r object; do objects+=("$object"); done <"$out/objects"
 "$tools/llvm-cov" report -summary-only -instr-profile "$out/all.profdata" \
-  -ignore-filename-regex='(\.cargo/registry|/rustc/|/tests/)' $(cat "$out/objects") | tail -n 1 >"$out/total"
+  -ignore-filename-regex='(\.cargo/registry|/rustc/|/tests/)' "${objects[@]}" | tail -n 1 >"$out/total"
 rm -rf "$out/profiles" "$out/cli"
