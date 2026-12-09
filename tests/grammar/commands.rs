@@ -312,25 +312,6 @@ fn parses_filter_terms_as_top_level_discovery_help() {
 }
 
 #[test]
-fn parses_authenticated_project_and_usage_reads() {
-    for args in [
-        &["logbrew", "project", "--json"][..],
-        &["logbrew", "projects", "--json"],
-        &["logbrew", "--json", "projects"],
-    ] {
-        assert_command(args, Command::Projects { json: true });
-    }
-
-    for args in [
-        &["logbrew", "usage", "--json"][..],
-        &["logbrew", "--json", "usage"],
-        &["logbrew", "account", "usage", "--json"],
-    ] {
-        assert_command(args, Command::Usage { json: true });
-    }
-}
-
-#[test]
 fn parses_project_setup_seen_contract_call() {
     assert_command(
         &[

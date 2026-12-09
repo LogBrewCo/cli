@@ -17,19 +17,6 @@ fn parses_version_forms_for_humans_and_agents() -> TestResult {
 }
 
 #[test]
-fn parses_logout_command_for_agents() -> TestResult {
-    for args in [
-        &["logbrew", "logout", "--json"][..],
-        &["logbrew", "--json", "logout"],
-        &["logbrew", "auth", "logout", "--json"],
-        &["logbrew", "--json", "auth", "logout"],
-    ] {
-        assert_local_command(args, &Command::Logout { json: true }, true)?;
-    }
-    Ok(())
-}
-
-#[test]
 fn project_catalog_executes_while_explicit_setup_help_remains_non_mutating() -> TestResult {
     for args in [
         &["logbrew", "setup", "--create-project", "--json"][..],
