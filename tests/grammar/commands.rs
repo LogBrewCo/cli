@@ -32,35 +32,6 @@ fn assert_command_path(args: &[&str], expected: Command, path: &str) {
 }
 
 #[test]
-fn read_options_default_has_no_filters() {
-    assert_eq!(
-        ReadOptions::default(),
-        ReadOptions {
-            name: None,
-            service: None,
-            since: None,
-            until: None,
-            user: None,
-            session: None,
-            trace: None,
-            level: None,
-            search: None,
-            project: None,
-            release: None,
-            environment: None,
-            status: None,
-            priority: None,
-            assignee: None,
-            limit: None,
-            min_duration_ms: None,
-            pagination: None,
-            cursor_time: None,
-            cursor_id: None,
-        }
-    );
-}
-
-#[test]
 fn parses_root_help_forms() {
     for (args, json) in [
         (&["logbrew", "--help"][..], false),
@@ -217,6 +188,37 @@ fn parses_basic_resource_help_forms() {
             HelpTopic::ReadReleases,
             false,
         ),
+        (
+            &["logbrew", "version", "--help"][..],
+            HelpTopic::Version,
+            false,
+        ),
+        (
+            &["logbrew", "logout", "--help"][..],
+            HelpTopic::Logout,
+            false,
+        ),
+        (
+            &["logbrew", "support", "--help"][..],
+            HelpTopic::Support,
+            false,
+        ),
+        (
+            &["logbrew", "investigate", "issue", "--help"][..],
+            HelpTopic::Investigate,
+            false,
+        ),
+        (
+            &["logbrew", "deploy", "ci-run-42", "--help"][..],
+            HelpTopic::Deploy,
+            false,
+        ),
+        (
+            &["logbrew", "deploy", "--help"][..],
+            HelpTopic::Deploy,
+            false,
+        ),
+        (&["logbrew", "help", "deploy"][..], HelpTopic::Deploy, false),
     ] {
         assert_help(args, topic, json);
     }

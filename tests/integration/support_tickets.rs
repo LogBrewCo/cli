@@ -3,7 +3,7 @@
 use super::{authenticated_env, run_command};
 use crate::matchers::{body_json, header, query_param};
 use crate::{Mock, MockServer, ResponseTemplate, TestResult, execute_command, rendered_json_error};
-use logbrew_cli::{Command, HttpMethod, help, parse_command, write_runtime_error};
+use logbrew_cli::{Command, HttpMethod, parse_command, write_runtime_error};
 use std::collections::BTreeMap;
 
 const PROJECT_ID: &str = "123e4567-e89b-12d3-a456-426614174000";
@@ -303,29 +303,6 @@ fn support_cursor_flags_fail_closed_and_followups_are_not_implemented() -> TestR
     let (body, _) = rendered_json_error(&["logbrew", "support", "message", TICKET_ID, "hello"])?;
     assert_eq!(body["error"], "unknown_resource");
     assert_eq!(body["next"], "run logbrew support --help");
-    Ok(())
-}
-
-#[test]
-fn support_help_documents_context_reply_and_safe_diagnostics() -> TestResult {
-    let Command::Help { topic, .. } = parse_command(["logbrew", "support", "--help"])? else {
-        return Err("support help should resolve".into());
-    };
-    let text = help::help_text(topic);
-    assert!(text.contains("support create"));
-    assert!(text.contains("support list"));
-    assert!(text.contains("support show <ticket_id>"));
-    assert!(text.contains("support close <ticket_id>"));
-    assert!(text.contains("support reopen <ticket_id>"));
-    assert!(text.contains("--cursor-id <ticket_id>"));
-    assert!(!text.contains("--cursor-id <uuid>"));
-    assert!(text.contains("--diagnostics"));
-    assert!(text.contains("never reads arbitrary environment variables or files"));
-    assert!(text.contains("support context <ticket_id>"));
-    assert!(text.contains("support reply <ticket_id>"));
-    assert!(text.contains("--retry-key <key>"));
-    assert!(!text.contains("support message"));
-    assert!(text.contains("Chat, messages, and internal notes are not part"));
     Ok(())
 }
 

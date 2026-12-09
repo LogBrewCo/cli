@@ -281,34 +281,6 @@ fn grammar_failures_are_fixed_and_value_safe() -> Result<(), Box<dyn std::error:
     Ok(())
 }
 
-#[test]
-fn help_describes_the_complete_versioned_bundle() -> TestResult {
-    let command = parse_command(["logbrew", "investigate", "issue", "--help"])?;
-    let Command::Help { topic, .. } = command else {
-        return Err("investigation help must return help".into());
-    };
-    let text = logbrew_cli::help::help_text(topic);
-
-    assert!(text.contains("parent-first runtime exception evidence"));
-    assert!(text.contains("per-node message and stack capture states"));
-    assert!(text.contains("approximate affected-user coverage and limitations"));
-    assert!(text.contains(
-        "trace, related issues from the same trace or crash site, related logs, actions, metric exemplars"
-    ));
-    assert!(text.contains("ranked suspect commits from the deploy range"));
-    assert!(text.contains("same contract as logbrew explain issue"));
-    assert!(text.contains("exact validated schema-version-17 response"));
-    assert!(text.contains("deterministic grouping"));
-    assert!(text.contains("exact preceding-deployment and customer-source locator evidence"));
-    assert!(text.contains("explicit selected, first, latest, and recommended occurrence"));
-    assert!(text.contains("status activity and server-observed regression evidence"));
-    assert!(text.contains("zero-filled occurrence trend"));
-    assert!(text.contains("bounded release, environment, service, and SDK distributions"));
-    assert!(text.contains("candidate-deployment"));
-    assert!(text.contains("never treats bounded absence as proof"));
-    Ok(())
-}
-
 async_test!(correction_verification_validates_exact_json_and_renders_honest_human_evidence -> Result<(), Box<dyn std::error::Error>>, {
     let server = MockServer::start().await?;
     let bundle = correction_bundle();

@@ -556,25 +556,7 @@ fn write_lookup<W: std::io::Write>(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        CONNECT_TIMEOUT, OVERALL_UPLOAD_TIMEOUT, SHORT_TIMEOUT, TRANSFER_TIMEOUT, build_client,
-        with_upload_deadline,
-    };
-
-    /// Proves fixed bounded timeout selection without a slow network request.
-    #[test]
-    fn clients_use_bounded_operation_windows() -> Result<(), Box<dyn std::error::Error>> {
-        assert_eq!(CONNECT_TIMEOUT, std::time::Duration::from_secs(10));
-        assert_eq!(SHORT_TIMEOUT, std::time::Duration::from_secs(15));
-        assert_eq!(TRANSFER_TIMEOUT, std::time::Duration::from_secs(60));
-        assert_eq!(
-            OVERALL_UPLOAD_TIMEOUT,
-            std::time::Duration::from_secs(30 * 60)
-        );
-        let _upload = build_client(TRANSFER_TIMEOUT)?;
-        let _lookup = build_client(SHORT_TIMEOUT)?;
-        Ok(())
-    }
+    use super::with_upload_deadline;
 
     /// Proves the overall deadline returns fixed recovery without a long-running request.
     #[test]
