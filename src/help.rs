@@ -80,6 +80,7 @@ Usage:
   logbrew projects restore <project_id> [--json]
   logbrew projects delete <project_id> --confirm <project_id> [--json]
   logbrew usage [--json]
+  logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>]
   logbrew mcp grants [--json]
   logbrew mcp revoke <grant_id> --yes [--json]
   logbrew billing upgrade pro|business [--json]
@@ -593,17 +594,23 @@ show adds the breakdown per span name. The window defaults to the last 24 hours,
 Needs account sign-in with access to LogBrew's own operations; other accounts get not found.
 Next: run logbrew operations list to rank every operation.";
 
-/// MCP client grant help text.
+/// MCP server and client grant help text.
 const MCP_HELP: &str = "\
 Usage:
+  logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>]
   logbrew mcp grants [--json]
   logbrew mcp revoke <grant_id> --yes [--json]
 
-Lists the AI clients connected to the LogBrew MCP server with their client name, approved \
-projects, last use, and expiry, or revokes one client by grant ID.
-Both commands need account sign-in; project ingest keys are refused.
-A revoked client loses access at its next request. JSON returns the exact validated response.
-Next: run logbrew mcp grants to list connected clients.";
+logbrew mcp serve runs a local stdio MCP server that reuses your stored logbrew login
+credentials or LOGBREW_TOKEN. Coding agents connect without a second browser sign-in.
+It starts read-only by default. Pass --allow-write to enable issue triage and project
+write tools, and repeat --project <project_id> to limit access to specific projects.
+--url <api_url> overrides LOGBREW_API_URL for the server session.
+Diagnostics stay off stdout so JSON-RPC framing stays clean.
+
+grants and revoke list AI clients connected to the hosted LogBrew MCP server or revoke
+one client by grant ID. Both need account sign-in; project ingest keys are refused.
+Next: run logbrew mcp serve to start the local MCP server, or logbrew mcp grants to list connected clients.";
 
 /// Read command help text.
 const READ_HELP: &str = "\

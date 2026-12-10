@@ -55,6 +55,27 @@ fn resolve_credential(env: &CliEnvironment) -> Result<AuthCredential, RuntimeErr
     )?))
 }
 
+/// Validates that local credentials exist and match the requested MCP write mode.
+pub(super) fn verify_mcp_serve_credential(
+    env: &CliEnvironment,
+    allow_write: bool,
+) -> Result<(), RuntimeError> {
+    let credential = resolve_credential(env)?;
+    if super::token_is_project_ingest_key(Some(credential.token.as_str())) {
+        return Err(RuntimeError::Unavailable {
+            message: "account or read-key authentication is required",
+            next: "run logbrew login or set LOGBREW_TOKEN to an account token or project read key",
+        });
+    }
+    if allow_write && super::token_is_project_read_key(credential.token.as_str()) {
+        return Err(RuntimeError::Unavailable {
+            message: "a project read key cannot run logbrew mcp serve with --allow-write",
+            next: "run logbrew login for write access, or start logbrew mcp serve without --allow-write",
+        });
+    }
+    Ok(())
+}
+
 /// Sends one authenticated request and retries once after a local 401 refresh.
 pub(super) async fn send_authenticated_with_refresh<F>(
     client: &reqwest::Client,

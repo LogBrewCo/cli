@@ -43,6 +43,7 @@ pub mod investigate;
 pub mod issue_ownership;
 pub mod issue_triage;
 mod mcp_grants;
+mod mcp_serve;
 mod native_debug_artifacts;
 mod operations;
 mod parser;
@@ -240,6 +241,17 @@ impl BillingTier {
     }
 }
 
+/// Configuration for the local stdio MCP server (`logbrew mcp serve`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct McpServeOptions {
+    /// Optional project UUID allowlist. Empty allows every project the credential can read.
+    pub project_ids: Vec<String>,
+    /// Allow write tools in addition to read tools. Read-only by default.
+    pub allow_write: bool,
+    /// Optional validated HTTP(S) API origin override.
+    pub api_url: Option<String>,
+}
+
 /// Filters of the operations performance view.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OperationsOptions {
@@ -374,6 +386,11 @@ pub enum Command {
     McpGrants {
         /// Emit the exact validated server object.
         json: bool,
+    },
+    /// Runs a local stdio MCP server reusing stored CLI credentials.
+    McpServe {
+        /// Project allowlist, write permission, and optional API origin override.
+        options: McpServeOptions,
     },
     /// Lists one project's keys without secret material.
     ProjectKeyList {
@@ -1860,6 +1877,7 @@ impl Command {
             | Self::Version { .. }
             | Self::InvestigateIssue { .. }
             | Self::NativeDebugArtifacts { .. }
+            | Self::McpServe { .. }
             | Self::Watch { .. } => None,
         }
     }
@@ -1909,6 +1927,7 @@ impl Command {
             | Self::ProjectSetupSeen { json, .. }
             | Self::Support { json, .. }
             | Self::Setup { json, .. } => *json,
+            Self::McpServe { .. } => false,
         }
     }
 
@@ -1985,6 +2004,7 @@ impl Command {
             | Self::Version { .. }
             | Self::InvestigateIssue { .. }
             | Self::NativeDebugArtifacts { .. }
+            | Self::McpServe { .. }
             | Self::Watch { .. } => None,
         }
     }
@@ -2055,6 +2075,7 @@ impl Command {
             | Self::Projects { .. }
             | Self::Usage { .. }
             | Self::McpGrants { .. }
+            | Self::McpServe { .. }
             | Self::Operations { .. }
             | Self::Billing { .. }
             | Self::McpRevoke { .. }
@@ -2095,6 +2116,7 @@ impl Command {
             | Self::Doctor { .. }
             | Self::Usage { .. }
             | Self::McpGrants { .. }
+            | Self::McpServe { .. }
             | Self::Operations { .. }
             | Self::Billing { .. }
             | Self::McpRevoke { .. }
@@ -2291,6 +2313,7 @@ pub async fn execute_command<W: std::io::Write>(
         Command::Projects { json } => projects::execute(env, *json, output).await,
         Command::Usage { json } => usage::execute(env, *json, output).await,
         Command::McpGrants { json } => mcp_grants::execute_list(env, *json, output).await,
+        Command::McpServe { options } => mcp_serve::execute(env, options, output).await,
         Command::Operations { .. } => operations::execute(env, command, output).await,
         Command::Billing { tier, json } => billing::execute(env, *tier, *json, output).await,
         Command::McpRevoke { grant_id, json } => {

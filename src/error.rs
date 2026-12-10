@@ -699,7 +699,7 @@ const fn cli_error_next_step(error: &CliError) -> &'static str {
             "use logbrew projects archive <project_id> --yes with optional --json"
         }
         CliError::InvalidMcpCommand => {
-            "use logbrew mcp grants or logbrew mcp revoke <grant_id> --yes, with optional --json"
+            "use logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>], logbrew mcp grants, or logbrew mcp revoke <grant_id> --yes"
         }
         CliError::InvalidOperationsCommand => {
             "use logbrew operations list or logbrew operations show <operation_id>, with optional --since, --until, --environment, --release, and --json"
