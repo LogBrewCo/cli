@@ -62,7 +62,7 @@ fn grammar_is_closed_explicit_and_introspectable() -> TestResult {
         assert_eq!(body["error"], "invalid_mcp_command", "{line}");
         assert_eq!(
             body["next"],
-            "use logbrew mcp grants or logbrew mcp revoke <grant_id> --yes, with optional --json"
+            "use logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>], logbrew mcp grants, or logbrew mcp revoke <grant_id> --yes"
         );
         assert!(!text.contains("hostile"), "{line} echoed its input");
     }

@@ -1,0 +1,484 @@
+//! Local stdio MCP server (`logbrew mcp serve`) contract and loopback tests.
+
+use crate::matchers::{body_json, query_param};
+use crate::{Mock, MockServer, ResponseTemplate, TestResult, rendered_json_error};
+use logbrew_cli::{Command, McpServeOptions, parse_command};
+use serde_json::{Value, json};
+use std::io::Write as _;
+use std::path::Path;
+use std::process::{Command as ProcessCommand, Output, Stdio};
+
+const PROJECT_ONE: &str = "11111111-1111-4111-8111-111111111111";
+const PROJECT_TWO: &str = "22222222-2222-4222-8222-222222222222";
+const ISSUE_ONE: &str = "33333333-3333-4333-8333-333333333333";
+const ISSUE_TWO: &str = "44444444-4444-4444-8444-444444444444";
+
+#[test]
+fn serve_grammar_parses_flags_and_fails_closed() -> TestResult {
+    let bare = parse_command(["logbrew", "mcp", "serve"])?;
+    assert_eq!(
+        bare,
+        Command::McpServe {
+            options: McpServeOptions::default()
+        }
+    );
+    assert!(
+        bare.http_path().is_none() && bare.http_method().is_none() && !bare.wants_json(),
+        "serve has no single REST route or CLI --json"
+    );
+
+    let configured = parse_command([
+        "logbrew",
+        "mcp",
+        "serve",
+        "--project",
+        PROJECT_ONE,
+        &format!("--project-id={}", PROJECT_TWO.to_ascii_uppercase()),
+        "--allow-write",
+        "--url=https://api.example.test/",
+    ])?;
+    assert_eq!(
+        configured,
+        Command::McpServe {
+            options: McpServeOptions {
+                project_ids: vec![PROJECT_ONE.to_owned(), PROJECT_TWO.to_owned()],
+                allow_write: true,
+                api_url: Some(String::from("https://api.example.test")),
+            }
+        }
+    );
+
+    for invalid in [
+        "logbrew mcp serve --json",
+        "logbrew mcp --json serve",
+        "logbrew mcp serve --project not-a-uuid",
+        &format!("logbrew mcp serve --project {PROJECT_ONE} --project {PROJECT_ONE}"),
+        "logbrew mcp serve --allow-write --allow-write",
+        "logbrew mcp serve --url ftp://api.example.test",
+        "logbrew mcp serve --url https://user:hostile@api.example.test",
+        "logbrew mcp serve --url https://api.example.test/extra",
+        "logbrew mcp serve --url https://a.example.test --url https://b.example.test",
+        "logbrew mcp serve --unknown hostile-secret",
+        "logbrew mcp serve extra-hostile-arg",
+    ] {
+        let args = invalid.split_whitespace().collect::<Vec<_>>();
+        let (body, text) = rendered_json_error(args.as_slice())?;
+        assert_eq!(body["error"], "invalid_mcp_command", "{invalid}");
+        assert!(
+            !text.contains("hostile"),
+            "{invalid} echoed hostile argument"
+        );
+    }
+    Ok(())
+}
+
+async_test!(serve_end_to_end_stdio_reuses_stored_login_and_refreshes_on_401 -> TestResult, {
+    let server = MockServer::start().await?;
+    let home = super::isolated_home("logbrew-mcp-serve", "stored-login")?;
+    let session = super::write_test_session(home.as_path(), server.uri().as_str(), "stale-access", "stored-refresh")?;
+    super::set_private_file_mode(session.as_path())?;
+
+    Mock::auth("GET", "/api/projects", "stale-access")
+        .and(query_param("response_version", "2"))
+        .respond_with(ResponseTemplate::new(401).set_body_json(&json!({
+            "error": "expired", "code": "unauthorized", "next": "run logbrew login",
+            "next_action": {"code": "sign_in", "target": "auth"}
+        })))
+        .expect(1)
+        .mount(&server);
+    Mock::route("POST", "/api/auth/refresh")
+        .and(body_json(json!({"refresh_token": "stored-refresh"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&json!({
+            "access_token": "fresh-access", "refresh_token": "fresh-refresh"
+        })))
+        .expect(1)
+        .mount(&server);
+    Mock::auth("GET", "/api/projects", "fresh-access")
+        .and(query_param("response_version", "2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&json!({
+            "projects": [{"id": PROJECT_ONE, "name": "Checkout API"}]
+        })))
+        .expect(1)
+        .mount(&server);
+    Mock::auth("GET", "/api/telemetry/issues", "fresh-access")
+        .and(query_param("status", "unresolved"))
+        .and(query_param("limit", "5"))
+        .and(query_param("pagination", "cursor"))
+        .and(query_param("response_version", "8"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&json!({
+            "issues": [{"id": ISSUE_ONE, "title": "Payment timeout"}], "next_cursor": null
+        })))
+        .expect(1)
+        .mount(&server);
+
+    let payload = join_lines(&[
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}}),
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        json!({"jsonrpc": "2.0", "id": 2, "method": "ping"}),
+        json!({"jsonrpc": "2.0", "id": 3, "method": "tools/list"}),
+        json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "search", "arguments": {"query": "issues list"}}}),
+        json!({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "projects_list", "arguments": {}}}),
+        json!({"jsonrpc": "2.0", "id": "call-6", "method": "tools/call", "params": {"name": "execute", "arguments": {"operation": "issues.list.v8", "input": {"status": "unresolved", "limit": 5}}}}),
+    ]);
+    let output = run_stdio(serve_cmd(home.as_path(), Some(server.uri().as_str()), None, &[]), payload).await?;
+    let persisted = serde_json::from_str::<Value>(&std::fs::read_to_string(session.as_path())?)?;
+    let _cleanup = std::fs::remove_dir_all(home.as_path());
+
+    assert!(output.status.success() && output.stderr.is_empty(), "clean stdio session failed: {}", String::from_utf8_lossy(output.stderr.as_slice()));
+    assert_eq!(persisted["access_token"], "fresh-access");
+    assert_eq!(persisted["refresh_token"], "fresh-refresh");
+
+    let res = parse_jsonrpc_lines(&output)?;
+    assert_eq!(res.len(), 6, "notification must emit no line");
+    assert_eq!(res[0]["result"]["protocolVersion"], "2025-11-25");
+    assert_eq!(res[0]["result"]["serverInfo"]["name"], "logbrew-cli");
+    assert_eq!(res[1]["result"], json!({}));
+    let names = res[2]["result"]["tools"].as_array().ok_or("tools array")?.iter().filter_map(|t| t["name"].as_str()).collect::<Vec<_>>();
+    assert!(names.contains(&"projects_list") && names.contains(&"issues_list") && !names.contains(&"issues_resolve"), "default tools/list must expose reads only");
+    assert_eq!(res[3]["result"]["structuredContent"]["data"]["operations"][0]["id"], "issues.list.v8");
+    assert_eq!(res[4]["result"]["structuredContent"]["data"]["projects"][0]["id"], PROJECT_ONE);
+    assert_eq!(res[5]["id"], "call-6");
+    assert_eq!(res[5]["result"]["structuredContent"]["data"]["issues"][0]["title"], "Payment timeout");
+    Ok(())
+});
+
+async_test!(serve_enforces_project_scope_read_keys_and_write_confirmations -> TestResult, {
+    let server = MockServer::start().await?;
+    let home = super::isolated_home("logbrew-mcp-serve", "scope-and-write")?;
+
+    Mock::auth("GET", "/api/auth/read-key", "lbw_read_demo")
+        .respond_with(ResponseTemplate::new(200).set_body_json(&json!({
+            "kind": "read", "project_id": PROJECT_ONE, "project_name": "Read Key Project"
+        })))
+        .expect(1)
+        .mount(&server);
+    let rk_out = run_stdio(
+        serve_cmd(home.as_path(), None, Some("lbw_read_demo"), &["--url", server.uri().as_str()]),
+        join_lines(&[
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "projects_list", "arguments": {}}}),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "issues_resolve", "arguments": {"issue_id": ISSUE_ONE}}}),
+        ]),
+    ).await?;
+    assert!(rk_out.status.success(), "read-key session must exit cleanly");
+    let rk_res = parse_jsonrpc_lines(&rk_out)?;
+    assert_eq!(rk_res[0]["result"]["structuredContent"]["data"]["projects"][0]["id"], PROJECT_ONE);
+    assert_eq!(rk_res[1]["result"]["structuredContent"]["error"]["code"], "permission_denied");
+
+    Mock::auth("GET", "/api/projects", "account-token")
+        .and(query_param("response_version", "2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&json!({
+            "projects": [{"id": PROJECT_ONE, "name": "Allowed"}, {"id": PROJECT_TWO, "name": "Hidden"}]
+        })))
+        .expect(1)
+        .mount(&server);
+    Mock::auth("GET", "/api/telemetry/issues", "account-token")
+        .and(query_param("project_id", PROJECT_ONE))
+        .and(query_param("pagination", "cursor"))
+        .and(query_param("response_version", "8"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&json!({"issues": [], "next_cursor": null})))
+        .expect(1)
+        .mount(&server);
+    Mock::auth("GET", format!("/api/telemetry/issues/{ISSUE_ONE}"), "account-token")
+        .and(query_param("response_version", "4"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&json!({"id": ISSUE_ONE, "project_id": PROJECT_ONE})))
+        .expect(1)
+        .mount(&server);
+    Mock::auth("PATCH", format!("/api/telemetry/issues/{ISSUE_ONE}"), "account-token")
+        .and(query_param("response_version", "5"))
+        .and(body_json(json!({"status": "archived"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&json!({"id": ISSUE_ONE, "project_id": PROJECT_ONE, "status": "archived"})))
+        .expect(1)
+        .mount(&server);
+    Mock::auth("GET", format!("/api/telemetry/issues/{ISSUE_TWO}"), "account-token")
+        .and(query_param("response_version", "4"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&json!({"id": ISSUE_TWO, "project_id": PROJECT_TWO})))
+        .expect(1)
+        .mount(&server);
+
+    let (home_child, uri) = (home.clone(), server.uri());
+    let interactive =
+        tokio::task::spawn_blocking(move || run_scoped_write_session(home_child.as_path(), uri.as_str()))
+            .await?;
+    let _cleanup = std::fs::remove_dir_all(home.as_path());
+    interactive.map_err(std::io::Error::other)?;
+    Ok(())
+});
+
+fn send_rpc(
+    stdin: &mut std::process::ChildStdin,
+    stdout: &mut std::io::BufReader<std::process::ChildStdout>,
+    msg: &Value,
+) -> Result<Value, String> {
+    writeln!(stdin, "{msg}").map_err(|e| e.to_string())?;
+    stdin.flush().map_err(|e| e.to_string())?;
+    let mut line = String::new();
+    if std::io::BufRead::read_line(stdout, &mut line).map_err(|e| e.to_string())? == 0 {
+        return Err(String::from("unexpected EOF"));
+    }
+    serde_json::from_str(line.trim()).map_err(|e| e.to_string())
+}
+
+fn run_scoped_write_session(home: &Path, uri: &str) -> Result<(), String> {
+    let mut child = serve_cmd(
+        home,
+        Some(uri),
+        Some("account-token"),
+        &["--project", PROJECT_ONE, "--allow-write"],
+    )
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped())
+    .spawn()
+    .map_err(|e| e.to_string())?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| String::from("missing stdin"))?;
+    let mut stdout = std::io::BufReader::new(
+        child
+            .stdout
+            .take()
+            .ok_or_else(|| String::from("missing stdout"))?,
+    );
+
+    assert_scoped_reads(&mut stdin, &mut stdout)?;
+    assert_destructive_confirmation(&mut stdin, &mut stdout)?;
+
+    drop(stdin);
+    let status = child.wait().map_err(|e| e.to_string())?;
+    if !status.success() {
+        return Err(String::from("non-zero exit on EOF"));
+    }
+    Ok(())
+}
+
+fn assert_scoped_reads(
+    stdin: &mut std::process::ChildStdin,
+    stdout: &mut std::io::BufReader<std::process::ChildStdout>,
+) -> Result<(), String> {
+    let listed = send_rpc(
+        stdin,
+        stdout,
+        &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+    )?;
+    let archive = listed["result"]["tools"]
+        .as_array()
+        .and_then(|a| a.iter().find(|t| t["name"] == "issues_archive"))
+        .ok_or_else(|| String::from("missing issues_archive"))?;
+    assert_eq!(archive["annotations"]["destructiveHint"], true);
+
+    let projects = send_rpc(
+        stdin,
+        stdout,
+        &json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "projects_list", "arguments": {}}}),
+    )?;
+    let rows = projects["result"]["structuredContent"]["data"]["projects"]
+        .as_array()
+        .ok_or_else(|| String::from("projects array"))?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["id"], PROJECT_ONE);
+
+    let defaulted = send_rpc(
+        stdin,
+        stdout,
+        &json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "issues_list", "arguments": {}}}),
+    )?;
+    assert_eq!(defaulted["result"]["isError"], false);
+
+    let denied = send_rpc(
+        stdin,
+        stdout,
+        &json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "issues_list", "arguments": {"project_id": PROJECT_TWO}}}),
+    )?;
+    assert_eq!(
+        denied["result"]["structuredContent"]["error"]["code"],
+        "permission_denied"
+    );
+
+    let cross_write = send_rpc(
+        stdin,
+        stdout,
+        &json!({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "issues_resolve", "arguments": {"issue_id": ISSUE_TWO}}}),
+    )?;
+    assert_eq!(
+        cross_write["result"]["structuredContent"]["error"]["code"],
+        "permission_denied"
+    );
+    Ok(())
+}
+
+fn assert_destructive_confirmation(
+    stdin: &mut std::process::ChildStdin,
+    stdout: &mut std::io::BufReader<std::process::ChildStdout>,
+) -> Result<(), String> {
+    let step1 = send_rpc(
+        stdin,
+        stdout,
+        &json!({"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "issues_archive", "arguments": {"issue_id": ISSUE_ONE}}}),
+    )?;
+    assert_eq!(
+        step1["result"]["structuredContent"]["data"]["confirmation_required"],
+        true
+    );
+    let token = step1["result"]["structuredContent"]["data"]["confirmation"]
+        .as_str()
+        .ok_or_else(|| String::from("missing token"))?
+        .to_owned();
+
+    let wrong = send_rpc(
+        stdin,
+        stdout,
+        &json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "issues_archive", "arguments": {"issue_id": ISSUE_ONE, "confirmation": "wrong"}}}),
+    )?;
+    assert_eq!(
+        wrong["result"]["structuredContent"]["error"]["code"],
+        "invalid_input"
+    );
+
+    let ok = send_rpc(
+        stdin,
+        stdout,
+        &json!({"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "issues_archive", "arguments": {"issue_id": ISSUE_ONE, "confirmation": token.as_str()}}}),
+    )?;
+    assert_eq!(
+        ok["result"]["structuredContent"]["data"]["status"],
+        "archived"
+    );
+
+    let replay = send_rpc(
+        stdin,
+        stdout,
+        &json!({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "issues_archive", "arguments": {"issue_id": ISSUE_ONE, "confirmation": token.as_str()}}}),
+    )?;
+    assert_eq!(
+        replay["result"]["structuredContent"]["error"]["code"],
+        "invalid_input"
+    );
+    Ok(())
+}
+
+async_test!(serve_rejects_unauthenticated_and_contradictory_startup -> TestResult, {
+    let server = MockServer::start().await?;
+    let home = super::isolated_home("logbrew-mcp-serve", "unauth")?;
+    for (label, token, extra_args, expected) in [
+        ("missing_token", None, &[][..], "logbrew login"),
+        ("ingest_key", Some("lbw_ingest_secret"), &[][..], "account or read-key authentication is required"),
+        ("read_key_allow_write", Some("lbw_read_secret"), &["--allow-write"][..], "--allow-write"),
+    ] {
+        let out = run_stdio(serve_cmd(home.as_path(), Some(server.uri().as_str()), token, extra_args), Vec::new()).await?;
+        assert!(!out.status.success() && out.stdout.is_empty(), "{label} must fail with empty stdout");
+        let stderr = String::from_utf8(out.stderr)?;
+        assert!(stderr.contains(expected) && !stderr.contains("secret"), "{label} stderr mismatch: {stderr}");
+    }
+    let _cleanup = std::fs::remove_dir_all(home.as_path());
+    assert!(server.received_requests().is_empty(), "failed startup must make zero network calls");
+    Ok(())
+});
+
+async_test!(serve_handles_malformed_oversized_injection_and_hostile_upstream_errors -> TestResult, {
+    let server = MockServer::start().await?;
+    let home = super::isolated_home("logbrew-mcp-serve", "adversarial")?;
+    let secret = "acct-secret-tok";
+    Mock::auth("GET", "/api/projects", secret)
+        .and(query_param("response_version", "2"))
+        .respond_with(ResponseTemplate::new(500).set_body_string(format!("err {secret} hostile-stack")))
+        .expect(1)
+        .mount(&server);
+
+    let mut payload = Vec::new();
+    for line in [
+        "{not valid json",
+        "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}]",
+        "{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"ping\"}",
+        "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"secret/hidden_method\"}",
+        "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/list\",\"params\":{\"cursor\":\"abc\"}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"tools/call\",\"params\":{\"name\":\"secret_tool\",\"arguments\":{}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"tools/call\",\"params\":{\"name\":\"issues_investigate\",\"arguments\":{\"issue_id\":\"../usage\"}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"tools/call\",\"params\":{\"name\":\"projects_list\",\"arguments\":{}}}",
+    ] {
+        payload.extend_from_slice(line.as_bytes());
+        payload.push(b'\n');
+    }
+    payload.extend(std::iter::repeat_n(b'x', (1024 * 1024) + 64));
+    payload.push(b'\n');
+    payload.extend_from_slice(b"{\"jsonrpc\":\"2.0\",\"id\":15,\"method\":\"ping\"}\r\n");
+
+    let out = run_stdio(serve_cmd(home.as_path(), Some(server.uri().as_str()), Some(secret), &[]), payload).await?;
+    let _cleanup = std::fs::remove_dir_all(home.as_path());
+    assert!(out.status.success() && out.stderr.is_empty(), "server must recover and keep stderr empty");
+    let raw = String::from_utf8(out.stdout.clone())?;
+    assert!(!raw.contains(secret) && !raw.contains("hostile-stack") && !raw.contains("secret/hidden_method") && !raw.contains("secret_tool"), "stdout leaked rejected input or secret");
+
+    let res = parse_jsonrpc_lines(&out)?;
+    assert_eq!(res.len(), 10);
+    assert_eq!(res[0]["error"]["code"], -32_700);
+    assert_eq!(res[1]["error"]["code"], -32_600);
+    assert_eq!(res[2]["error"]["code"], -32_600);
+    assert_eq!(res[3]["error"]["code"], -32_601);
+    assert_eq!(res[4]["error"]["code"], -32_602);
+    assert_eq!(res[5]["error"]["code"], -32_602);
+    assert_eq!(res[6]["result"]["structuredContent"]["error"]["code"], "invalid_input");
+    assert_eq!(res[7]["result"]["structuredContent"]["error"]["code"], "unavailable");
+    assert_eq!(res[8]["error"]["code"], -32_600);
+    assert_eq!(res[9]["id"], 15);
+    assert_eq!(res[9]["result"], json!({}));
+    Ok(())
+});
+
+fn serve_cmd(
+    home: &Path,
+    api_url: Option<&str>,
+    token: Option<&str>,
+    extra: &[&str],
+) -> ProcessCommand {
+    let mut cmd = ProcessCommand::new(env!("CARGO_BIN_EXE_logbrew"));
+    let _cmd = cmd
+        .env_clear()
+        .env("HOME", home)
+        .args(["mcp", "serve"])
+        .args(extra);
+    if let Some(url) = api_url {
+        let _cmd = cmd.env("LOGBREW_API_URL", url);
+    }
+    if let Some(tok) = token {
+        let _cmd = cmd.env("LOGBREW_TOKEN", tok);
+    }
+    cmd
+}
+
+fn join_lines(messages: &[Value]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for msg in messages {
+        bytes.extend_from_slice(msg.to_string().as_bytes());
+        bytes.push(b'\n');
+    }
+    bytes
+}
+
+fn parse_jsonrpc_lines(output: &Output) -> TestResult<Vec<Value>> {
+    let text = String::from_utf8(output.stdout.clone())?;
+    let mut parsed = Vec::new();
+    for line in text.lines() {
+        let value = serde_json::from_str::<Value>(line)?;
+        assert_eq!(value["jsonrpc"], "2.0");
+        parsed.push(value);
+    }
+    Ok(parsed)
+}
+
+async fn run_stdio(mut command: ProcessCommand, stdin_bytes: Vec<u8>) -> TestResult<Output> {
+    Ok(
+        tokio::task::spawn_blocking(move || -> std::io::Result<Output> {
+            let mut child = command
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()?;
+            if let Some(mut stdin) = child.stdin.take() {
+                let _write = stdin.write_all(stdin_bytes.as_slice());
+            }
+            child.wait_with_output()
+        })
+        .await??,
+    )
+}
