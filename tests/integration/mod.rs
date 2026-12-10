@@ -13,6 +13,7 @@ mod confidentiality;
 mod deployment;
 mod device_login;
 mod execution_commands;
+mod local_collector;
 mod login_loopback;
 mod logout_sessions;
 mod mcp_grants;

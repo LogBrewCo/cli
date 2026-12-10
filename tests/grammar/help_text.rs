@@ -99,6 +99,7 @@ fn mcp_help_and_root_help_list_every_command_form() -> Result<(), Box<dyn std::e
     assert!(mcp.contains("logbrew mcp grants [--json]"));
     assert!(mcp.contains("logbrew mcp revoke <grant_id> --yes [--json]"));
     let root = help::help_text(HelpTopic::Root);
+    assert!(root.contains("\n  logbrew local [--port <port>] [--json] [--quiet]"));
     assert!(root.contains("\n  logbrew traces [--service <service_name>]"));
     assert!(root.contains("\n  logbrew read traces [--service <service_name>]"));
     Ok(())

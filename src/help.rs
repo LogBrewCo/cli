@@ -23,6 +23,7 @@ pub const fn help_text(topic: HelpTopic) -> &'static str {
         HelpTopic::ProjectKeysRevoke => PROJECT_KEYS_REVOKE_HELP,
         HelpTopic::Usage => USAGE_HELP,
         HelpTopic::Mcp => MCP_HELP,
+        HelpTopic::Local => LOCAL_HELP,
         HelpTopic::Operations => OPERATIONS_HELP,
         HelpTopic::Read => READ_HELP,
         HelpTopic::ReadLogs => READ_LOGS_HELP,
@@ -80,6 +81,7 @@ Usage:
   logbrew projects restore <project_id> [--json]
   logbrew projects delete <project_id> --confirm <project_id> [--json]
   logbrew usage [--json]
+  logbrew local [--port <port>] [--json] [--quiet]
   logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>]
   logbrew mcp grants [--json]
   logbrew mcp revoke <grant_id> --yes [--json]
@@ -611,6 +613,34 @@ Diagnostics stay off stdout so JSON-RPC framing stays clean.
 grants and revoke list AI clients connected to the hosted LogBrew MCP server or revoke
 one client by grant ID. Both need account sign-in; project ingest keys are refused.
 Next: run logbrew mcp serve to start the local MCP server, or logbrew mcp grants to list connected clients.";
+
+/// Local no-account collector help text.
+const LOCAL_HELP: &str = "\
+Usage:
+  logbrew local [--port <port>] [--json] [--quiet]
+
+Starts a local development collector on 127.0.0.1 with no account, login, or network.
+Default port is 4318. Pass --port 0 to let the operating system pick a free port.
+
+Point any LogBrew SDK or OTLP/HTTP JSON exporter at the local collector:
+  export LOGBREW_ENDPOINT=http://127.0.0.1:4318
+  export LOGBREW_KEY=local-dev
+
+Accepted POST routes:
+  /v1/events      LogBrew SDK event batches or single events
+  /v1/errors      Error or issue payloads
+  /v1/logs        LogBrew log payloads or OTLP/HTTP JSON resourceLogs
+  /v1/traces      LogBrew span payloads or OTLP/HTTP JSON resourceSpans
+  /v1/metrics     LogBrew metric payloads or OTLP/HTTP JSON resourceMetrics
+  /v1/telemetry   LogBrew telemetry envelopes
+
+Options:
+  --port <port>   Loopback TCP port to listen on (default: 4318, 0 for ephemeral)
+  --json          Print newline-delimited JSON for each startup event and received signal
+  --quiet         Suppress the startup banner
+
+Request bodies are capped at 1 MiB. Press Ctrl-C to stop cleanly.
+Next: run logbrew local to inspect SDK signals during local development.";
 
 /// Read command help text.
 const READ_HELP: &str = "\
