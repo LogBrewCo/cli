@@ -116,6 +116,7 @@ logbrew deploy ci-run-42 --project <project_id> --release checkout@1 --environme
 logbrew explain release checkout@1 --project <project_id> --environment production --service checkout-api
 logbrew watch --json
 logbrew watch --severity error,critical --json
+logbrew local
 ```
 
 Run `logbrew examples` for a compact first-run, troubleshooting, live watch, and
@@ -376,6 +377,32 @@ logbrew billing portal --json
 management for an account that already has a paid plan: change the plan, the
 payment method, or download invoices. Run `logbrew usage` to see the plan
 after paying.
+
+### Inspect SDK telemetry locally without an account
+
+Run the local development collector on `127.0.0.1` to view errors, logs, traces,
+metrics, and events in your terminal with no LogBrew account, sign-in, or
+network access:
+
+```bash
+logbrew local
+```
+
+The collector binds strictly to loopback (`127.0.0.1:4318` by default) and
+prints the environment variables to point any LogBrew SDK or OTLP/HTTP JSON
+exporter at it:
+
+```bash
+export LOGBREW_ENDPOINT=http://127.0.0.1:4318
+export LOGBREW_KEY=local-dev
+```
+
+It accepts `POST` requests on `/v1/events`, `/v1/errors`, `/v1/logs`,
+`/v1/traces`, `/v1/metrics`, and `/v1/telemetry`, including OTLP/HTTP JSON on
+`/v1/logs`, `/v1/traces`, and `/v1/metrics`. Pass `--port <port>` to choose a
+port (`--port 0` picks a free port), `--json` for newline-delimited JSON output
+for coding agents and scripts, and `--quiet` to omit the startup banner. Request
+bodies are limited to 1 MiB. Press Ctrl-C to stop.
 
 ### Connect an AI agent without a second sign-in
 

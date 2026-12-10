@@ -94,6 +94,7 @@ pub(super) fn help_topic(head: &str, tail: &[String]) -> Result<HelpTopic, CliEr
         }
         alias if is_project_help_alias(alias) => Ok(project_help_topic(positionals.as_slice())),
         "usage" => Ok(HelpTopic::Usage),
+        "local" => help_topic_without_positionals(HelpTopic::Local, positionals.as_slice()),
         "mcp" => Ok(HelpTopic::Mcp),
         "operations" => Ok(HelpTopic::Operations),
         "support" => help_topic_without_positionals(HelpTopic::Support, positionals.as_slice()),
@@ -570,6 +571,7 @@ fn explicit_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
         }
         [topic, tail @ ..] if is_project_help_alias(topic) => Ok(project_help_topic(tail)),
         ["usage", tail @ ..] => help_topic_without_positionals(HelpTopic::Usage, tail),
+        ["local", tail @ ..] => help_topic_without_positionals(HelpTopic::Local, tail),
         ["mcp", ..] => Ok(HelpTopic::Mcp),
         ["operations", ..] => Ok(HelpTopic::Operations),
         [topic, tail @ ..] if is_watch_command_alias(topic) => subresource_help_topic(

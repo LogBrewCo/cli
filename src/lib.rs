@@ -42,6 +42,7 @@ pub mod investigate;
 /// Issue owners, activity, ownership rules, and severity rules.
 pub mod issue_ownership;
 pub mod issue_triage;
+mod local;
 mod mcp_grants;
 mod mcp_serve;
 mod native_debug_artifacts;
@@ -241,6 +242,27 @@ impl BillingTier {
     }
 }
 
+/// Default loopback TCP port for `logbrew local`.
+pub const DEFAULT_LOCAL_PORT: u16 = 4318;
+
+/// Configuration for the local no-account observability collector (`logbrew local`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalOptions {
+    /// Loopback TCP port on `127.0.0.1`. `0` binds an ephemeral port.
+    pub port: u16,
+    /// Suppress startup banner output.
+    pub quiet: bool,
+}
+
+impl Default for LocalOptions {
+    fn default() -> Self {
+        Self {
+            port: DEFAULT_LOCAL_PORT,
+            quiet: false,
+        }
+    }
+}
+
 /// Configuration for the local stdio MCP server (`logbrew mcp serve`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct McpServeOptions {
@@ -391,6 +413,13 @@ pub enum Command {
     McpServe {
         /// Project allowlist, write permission, and optional API origin override.
         options: McpServeOptions,
+    },
+    /// Runs a local loopback collector that prints SDK and OTLP signals without an account.
+    Local {
+        /// Loopback port and output banner options.
+        options: LocalOptions,
+        /// Emit newline-delimited JSON.
+        json: bool,
     },
     /// Lists one project's keys without secret material.
     ProjectKeyList {
@@ -609,6 +638,8 @@ pub enum HelpTopic {
     Usage,
     /// Connected MCP client grant list and revoke workflow.
     Mcp,
+    /// Local no-account collector command.
+    Local,
     /// Operations performance view.
     Operations,
     /// Read command overview.
@@ -683,6 +714,7 @@ impl HelpTopic {
             Self::ProjectKeysRevoke => "projects_keys_revoke",
             Self::Usage => "usage",
             Self::Mcp => "mcp",
+            Self::Local => "local",
             Self::Operations => "operations",
             Self::Read => "read",
             Self::ReadLogs => "read_logs",
@@ -1878,6 +1910,7 @@ impl Command {
             | Self::InvestigateIssue { .. }
             | Self::NativeDebugArtifacts { .. }
             | Self::McpServe { .. }
+            | Self::Local { .. }
             | Self::Watch { .. } => None,
         }
     }
@@ -1926,7 +1959,8 @@ impl Command {
             | Self::Set { json, .. }
             | Self::ProjectSetupSeen { json, .. }
             | Self::Support { json, .. }
-            | Self::Setup { json, .. } => *json,
+            | Self::Setup { json, .. }
+            | Self::Local { json, .. } => *json,
             Self::McpServe { .. } => false,
         }
     }
@@ -2005,6 +2039,7 @@ impl Command {
             | Self::InvestigateIssue { .. }
             | Self::NativeDebugArtifacts { .. }
             | Self::McpServe { .. }
+            | Self::Local { .. }
             | Self::Watch { .. } => None,
         }
     }
@@ -2076,6 +2111,7 @@ impl Command {
             | Self::Usage { .. }
             | Self::McpGrants { .. }
             | Self::McpServe { .. }
+            | Self::Local { .. }
             | Self::Operations { .. }
             | Self::Billing { .. }
             | Self::McpRevoke { .. }
@@ -2117,6 +2153,7 @@ impl Command {
             | Self::Usage { .. }
             | Self::McpGrants { .. }
             | Self::McpServe { .. }
+            | Self::Local { .. }
             | Self::Operations { .. }
             | Self::Billing { .. }
             | Self::McpRevoke { .. }
@@ -2314,6 +2351,7 @@ pub async fn execute_command<W: std::io::Write>(
         Command::Usage { json } => usage::execute(env, *json, output).await,
         Command::McpGrants { json } => mcp_grants::execute_list(env, *json, output).await,
         Command::McpServe { options } => mcp_serve::execute(env, options, output).await,
+        Command::Local { options, json } => local::execute(*options, *json, output).await,
         Command::Operations { .. } => operations::execute(env, command, output).await,
         Command::Billing { tier, json } => billing::execute(env, *tier, *json, output).await,
         Command::McpRevoke { grant_id, json } => {
@@ -2347,27 +2385,13 @@ pub async fn execute_command<W: std::io::Write>(
         } => investigate::execute(env, issue_id.as_str(), occurrence, *json, output).await,
         Command::Explain { target, json } => explain::execute(env, target, *json, output).await,
         Command::Deploy { options, json } => deployment::execute(env, options, *json, output).await,
-        Command::AnalyticsOverview { options, json } => {
-            analytics_overview::execute(env, options, *json, output).await
-        }
-        Command::AnalyticsProperties { options, json } => {
-            analytics_properties::execute(env, options, *json, output).await
-        }
-        Command::AnalyticsCompare { options, json } => {
-            analytics_segments::execute(env, options, *json, output).await
-        }
-        Command::AnalyticsPaths { options, json } => {
-            analytics_paths::execute(env, options, *json, output).await
-        }
-        Command::AnalyticsFunnel { options, json } => {
-            analytics_funnel::execute(env, options, *json, output).await
-        }
-        Command::AnalyticsRetention { options, json } => {
-            analytics_retention::execute(env, options, *json, output).await
-        }
-        Command::AnalyticsLifecycle { options, json } => {
-            analytics_lifecycle::execute(env, options, *json, output).await
-        }
+        Command::AnalyticsOverview { .. }
+        | Command::AnalyticsProperties { .. }
+        | Command::AnalyticsCompare { .. }
+        | Command::AnalyticsPaths { .. }
+        | Command::AnalyticsFunnel { .. }
+        | Command::AnalyticsRetention { .. }
+        | Command::AnalyticsLifecycle { .. } => execute_analytics(command, env, output).await,
         Command::NativeDebugArtifacts { target, json } => {
             native_debug_artifacts::execute(env, target, *json, output).await
         }
@@ -2381,6 +2405,31 @@ pub async fn execute_command<W: std::io::Write>(
             options,
             json,
         } => watch::execute(env, *target, options, *json, output).await,
+    }
+}
+
+/// Dispatches product-analytics subcommands.
+async fn execute_analytics<W: std::io::Write>(
+    command: &Command,
+    env: &CliEnvironment,
+    output: &mut W,
+) -> Result<(), RuntimeError> {
+    if let Command::AnalyticsOverview { options, json } = command {
+        analytics_overview::execute(env, options, *json, output).await
+    } else if let Command::AnalyticsProperties { options, json } = command {
+        analytics_properties::execute(env, options, *json, output).await
+    } else if let Command::AnalyticsCompare { options, json } = command {
+        analytics_segments::execute(env, options, *json, output).await
+    } else if let Command::AnalyticsPaths { options, json } = command {
+        analytics_paths::execute(env, options, *json, output).await
+    } else if let Command::AnalyticsFunnel { options, json } = command {
+        analytics_funnel::execute(env, options, *json, output).await
+    } else if let Command::AnalyticsRetention { options, json } = command {
+        analytics_retention::execute(env, options, *json, output).await
+    } else if let Command::AnalyticsLifecycle { options, json } = command {
+        analytics_lifecycle::execute(env, options, *json, output).await
+    } else {
+        Err(CliError::UnknownCommand.into())
     }
 }
 

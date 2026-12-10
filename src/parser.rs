@@ -120,8 +120,7 @@ fn parse_values(values: &[String]) -> Result<Command, CliError> {
         "json" | "output" => parse_help_alias(HelpTopic::Json, tail),
         alias if is_examples_help_alias(alias) => parse_help_alias(HelpTopic::Examples, tail),
         alias if is_project_help_alias(alias) => parse_project(tail),
-        "usage" => parse_usage(tail),
-        "mcp" | "billing" | "operations" => parse_account_namespace(head, tail),
+        "usage" | "local" | "mcp" | "billing" | "operations" => parse_service_command(head, tail),
         "support" => parse_support(tail),
         "investigate" => parse_investigate(tail),
         "debug-artifacts" => parse_native_debug_artifacts(tail),
@@ -394,6 +393,60 @@ fn parse_whoami(args: &[String]) -> Result<Command, CliError> {
     })
 }
 
+/// Parses `logbrew local [--port <port>] [--json] [--quiet]`.
+fn parse_local(args: &[String]) -> Result<Command, CliError> {
+    let mut port: Option<u16> = None;
+    let mut json = false;
+    let mut quiet = false;
+    let mut index = 0;
+
+    while let Some(arg) = args.get(index) {
+        if let Some(value) = arg.strip_prefix("--port=") {
+            set_local_port(&mut port, value)?;
+            index += 1;
+            continue;
+        }
+        match arg.as_str() {
+            "--port" => {
+                let Some(value) = args.get(index + 1) else {
+                    return Err(CliError::InvalidLocalCommand);
+                };
+                set_local_port(&mut port, value.as_str())?;
+                index += 2;
+            }
+            "--json" if !json => {
+                json = true;
+                index += 1;
+            }
+            "--quiet" if !quiet => {
+                quiet = true;
+                index += 1;
+            }
+            _ => return Err(CliError::InvalidLocalCommand),
+        }
+    }
+
+    Ok(Command::Local {
+        options: crate::LocalOptions {
+            port: port.unwrap_or(crate::DEFAULT_LOCAL_PORT),
+            quiet,
+        },
+        json,
+    })
+}
+
+/// Validates and sets a single TCP port for `logbrew local`.
+fn set_local_port(port: &mut Option<u16>, value: &str) -> Result<(), CliError> {
+    if port.is_some() || value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(CliError::InvalidLocalCommand);
+    }
+    let parsed = value
+        .parse::<u16>()
+        .map_err(|_| CliError::InvalidLocalCommand)?;
+    *port = Some(parsed);
+    Ok(())
+}
+
 /// Maximum distinct `--project` filters accepted by `logbrew mcp serve`.
 const MCP_SERVE_PROJECT_LIMIT: usize = 50;
 
@@ -512,9 +565,11 @@ fn is_issue_triage_action(args: &[String]) -> bool {
         })
 }
 
-/// Parses the account-scoped `mcp`, `billing`, and `operations` namespaces.
-fn parse_account_namespace(head: &str, args: &[String]) -> Result<Command, CliError> {
+/// Parses top-level local collector and account-scoped namespaces.
+fn parse_service_command(head: &str, args: &[String]) -> Result<Command, CliError> {
     match head {
+        "local" => parse_local(args),
+        "usage" => parse_usage(args),
         "mcp" => parse_mcp(args),
         "operations" => parse_operations(args),
         _ => parse_billing(args),

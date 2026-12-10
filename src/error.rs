@@ -155,6 +155,9 @@ pub enum CliError {
     /// MCP grant list or confirmed revocation syntax is malformed.
     #[error("invalid mcp command")]
     InvalidMcpCommand,
+    /// Local collector syntax is malformed.
+    #[error("invalid local command")]
+    InvalidLocalCommand,
     /// Operations view syntax is malformed.
     #[error("invalid operations command")]
     InvalidOperationsCommand,
@@ -631,6 +634,7 @@ const fn cli_error_code(error: &CliError) -> &'static str {
         }
         CliError::InvalidProjectArchiveCommand => "invalid_project_archive_command",
         CliError::InvalidMcpCommand => "invalid_mcp_command",
+        CliError::InvalidLocalCommand => "invalid_local_command",
         CliError::InvalidOperationsCommand => "invalid_operations_command",
         CliError::InvalidOperationId => "invalid_operation_id",
         CliError::InvalidBillingCommand => "invalid_billing_command",
@@ -701,6 +705,7 @@ const fn cli_error_next_step(error: &CliError) -> &'static str {
         CliError::InvalidMcpCommand => {
             "use logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>], logbrew mcp grants, or logbrew mcp revoke <grant_id> --yes"
         }
+        CliError::InvalidLocalCommand => "use logbrew local [--port <port>] [--json] [--quiet]",
         CliError::InvalidOperationsCommand => {
             "use logbrew operations list or logbrew operations show <operation_id>, with optional --since, --until, --environment, --release, and --json"
         }
