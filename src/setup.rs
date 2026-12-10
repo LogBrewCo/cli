@@ -24,7 +24,7 @@ const PACKAGE_NEXT_STEP: &str =
 /// Newest `co.logbrew:logbrew-sdk` release on Maven Central.
 pub const JAVA_SDK_VERSION: &str = "0.1.16";
 /// Newest `logbrew-sdk` gem release on `RubyGems`.
-pub const RUBY_SDK_VERSION: &str = "0.1.20";
+pub const RUBY_SDK_VERSION: &str = "0.1.21";
 /// Newest `LogBrew.AspNetCore` release on `NuGet`.
 pub const ASPNETCORE_VERSION: &str = "0.1.5";
 /// Newest Swift package release tag (`v<version>`) in the public SDK repository.
