@@ -79,6 +79,7 @@ fn mcp_help_and_root_help_list_every_command_form() -> Result<(), Box<dyn std::e
     for (args, json) in [
         (&["logbrew", "mcp", "--help"][..], false),
         (&["logbrew", "help", "mcp"][..], false),
+        (&["logbrew", "mcp", "serve", "--help"][..], false),
         (&["logbrew", "mcp", "grants", "--help", "--json"][..], true),
         (&["logbrew", "mcp", "revoke", "--help"][..], false),
     ] {
@@ -92,6 +93,9 @@ fn mcp_help_and_root_help_list_every_command_form() -> Result<(), Box<dyn std::e
         );
     }
     let mcp = help::help_text(HelpTopic::Mcp);
+    assert!(mcp.contains(
+        "logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>]"
+    ));
     assert!(mcp.contains("logbrew mcp grants [--json]"));
     assert!(mcp.contains("logbrew mcp revoke <grant_id> --yes [--json]"));
     let root = help::help_text(HelpTopic::Root);

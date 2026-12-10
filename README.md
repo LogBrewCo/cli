@@ -377,6 +377,35 @@ management for an account that already has a paid plan: change the plan, the
 payment method, or download invoices. Run `logbrew usage` to see the plan
 after paying.
 
+### Connect an AI agent without a second sign-in
+
+If you already signed in with `logbrew login` or set `LOGBREW_TOKEN`, run the
+local stdio MCP server so any MCP-compatible AI agent reuses your stored CLI
+credentials instead of opening a second browser OAuth flow:
+
+```bash
+logbrew mcp serve
+```
+
+Point your MCP client at the `logbrew` executable. Keep tokens out of project
+config files such as `.mcp.json`, `.cursor/mcp.json`, or `.vscode/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "logbrew": {
+      "command": "logbrew",
+      "args": ["mcp", "serve"]
+    }
+  }
+}
+```
+
+The server starts read-only by default and refreshes expired local sessions
+automatically. Repeat `--project <project_id>` to restrict the server to
+specific projects, pass `--allow-write` to enable issue triage and project
+write tools, and pass `--url <api_url>` to override `LOGBREW_API_URL`.
+
 ### Review and revoke connected MCP clients
 
 List the AI clients that you connected to the LogBrew MCP server:

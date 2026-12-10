@@ -175,6 +175,14 @@ pub(crate) async fn execute_logout<W: std::io::Write>(
     logout::execute(env, json, output).await
 }
 
+/// Verifies that local credentials exist and satisfy the requested MCP write mode.
+pub(crate) fn verify_mcp_serve_credential(
+    env: &CliEnvironment,
+    allow_write: bool,
+) -> Result<(), RuntimeError> {
+    session::verify_mcp_serve_credential(env, allow_write)
+}
+
 /// Sends one authenticated request and retries once after a local 401 refresh.
 pub(crate) async fn send_authenticated_with_refresh<F>(
     client: &reqwest::Client,

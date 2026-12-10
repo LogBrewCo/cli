@@ -394,8 +394,14 @@ fn parse_whoami(args: &[String]) -> Result<Command, CliError> {
     })
 }
 
-/// Parses the closed MCP grant list and confirmed revocation grammar.
+/// Maximum distinct `--project` filters accepted by `logbrew mcp serve`.
+const MCP_SERVE_PROJECT_LIMIT: usize = 50;
+
+/// Parses the closed MCP command grammar (`serve`, `grants`, and `revoke`).
 fn parse_mcp(args: &[String]) -> Result<Command, CliError> {
+    if args.first().is_some_and(|arg| arg == "serve") {
+        return parse_mcp_serve(&args[1..]);
+    }
     let normalized = move_leading_json_to_tail(args);
     let json_count = normalized.iter().filter(|value| *value == "--json").count();
     let values = normalized
@@ -414,6 +420,84 @@ fn parse_mcp(args: &[String]) -> Result<Command, CliError> {
         }
         _ => Err(CliError::InvalidMcpCommand),
     }
+}
+
+/// Parses `logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>]`.
+fn parse_mcp_serve(args: &[String]) -> Result<Command, CliError> {
+    let mut project_ids = Vec::new();
+    let mut allow_write = false;
+    let mut api_url: Option<String> = None;
+    let mut index = 0;
+
+    while let Some(arg) = args.get(index) {
+        if let Some(value) = arg
+            .strip_prefix("--project=")
+            .or_else(|| arg.strip_prefix("--project-id="))
+        {
+            push_mcp_project_id(&mut project_ids, value)?;
+            index += 1;
+            continue;
+        }
+        if let Some(value) = arg.strip_prefix("--url=") {
+            set_mcp_api_url(&mut api_url, value)?;
+            index += 1;
+            continue;
+        }
+        match arg.as_str() {
+            "--project" | "--project-id" => {
+                let Some(value) = args.get(index + 1) else {
+                    return Err(CliError::InvalidMcpCommand);
+                };
+                push_mcp_project_id(&mut project_ids, value.as_str())?;
+                index += 2;
+            }
+            "--url" => {
+                let Some(value) = args.get(index + 1) else {
+                    return Err(CliError::InvalidMcpCommand);
+                };
+                set_mcp_api_url(&mut api_url, value.as_str())?;
+                index += 2;
+            }
+            "--allow-write" if !allow_write => {
+                allow_write = true;
+                index += 1;
+            }
+            _ => return Err(CliError::InvalidMcpCommand),
+        }
+    }
+
+    Ok(Command::McpServe {
+        options: crate::McpServeOptions {
+            project_ids,
+            allow_write,
+            api_url,
+        },
+    })
+}
+
+/// Validates and appends one unique lowercase project UUID to `project_ids`.
+fn push_mcp_project_id(project_ids: &mut Vec<String>, value: &str) -> Result<(), CliError> {
+    if !is_uuid(value) || project_ids.len() >= MCP_SERVE_PROJECT_LIMIT {
+        return Err(CliError::InvalidMcpCommand);
+    }
+    let normalized = value.to_ascii_lowercase();
+    if project_ids.iter().any(|existing| existing == &normalized) {
+        return Err(CliError::InvalidMcpCommand);
+    }
+    project_ids.push(normalized);
+    Ok(())
+}
+
+/// Validates and sets a single API origin override for `logbrew mcp serve`.
+fn set_mcp_api_url(api_url: &mut Option<String>, value: &str) -> Result<(), CliError> {
+    if api_url.is_some() {
+        return Err(CliError::InvalidMcpCommand);
+    }
+    let Some(origin) = crate::http::normalized_origin(value) else {
+        return Err(CliError::InvalidMcpCommand);
+    };
+    *api_url = Some(origin);
+    Ok(())
 }
 
 /// Returns whether `logbrew issues` continues with a change rather than a read.

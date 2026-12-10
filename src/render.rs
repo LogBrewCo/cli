@@ -181,6 +181,7 @@ fn cursor_response_title(command: &Command) -> Option<&'static str> {
         | Command::Set { .. }
         | Command::ProjectSetupSeen { .. }
         | Command::Support { .. }
+        | Command::McpServe { .. }
         | Command::Setup { .. } => None,
     }
 }
@@ -419,6 +420,7 @@ fn human_summary(command: &Command, value: &serde_json::Value) -> Option<String>
         | Command::AnalyticsLifecycle { .. }
         | Command::InvestigateIssue { .. }
         | Command::NativeDebugArtifacts { .. }
+        | Command::McpServe { .. }
         | Command::Watch { .. } => None,
     }
 }
