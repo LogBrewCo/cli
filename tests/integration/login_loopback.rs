@@ -8,7 +8,7 @@ use std::os::unix::fs::PermissionsExt as _;
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 async_test!(built_binary_completes_loopback_login_without_exposing_credentials -> TestResult, {
-    drop(rustls::crypto::ring::default_provider().install_default());
+    drop(rustls::crypto::aws_lc_rs::default_provider().install_default());
     let server = MockServer::start().await?;
     Mock::route("POST", "/api/auth/gitlab")
         .and(body_json(
@@ -53,7 +53,7 @@ async_test!(built_binary_completes_loopback_login_without_exposing_credentials -
 });
 
 async_test!(browser_login_does_not_forward_exchange_codes_across_redirects -> TestResult, {
-    drop(rustls::crypto::ring::default_provider().install_default());
+    drop(rustls::crypto::aws_lc_rs::default_provider().install_default());
     let server = MockServer::start().await?;
     let redirected = MockServer::start().await?;
     Mock::route("POST", "/api/auth/gitlab")
@@ -100,7 +100,7 @@ async_test!(built_binary_signs_in_from_another_device_when_no_browser_can_open -
             true,
         ),
     ] {
-        drop(rustls::crypto::ring::default_provider().install_default());
+        drop(rustls::crypto::aws_lc_rs::default_provider().install_default());
         let server = MockServer::start().await?;
         super::execution_commands::mount_providers(&server, &["github"]);
         mount_start(&server, 60);
