@@ -107,7 +107,7 @@ pub(crate) fn server_error_action_matches(fields: (&str, &str, &str)) -> bool {
 
 /// Returns a client builder after installing the process-wide TLS provider.
 pub(crate) fn client_builder() -> reqwest::ClientBuilder {
-    drop(rustls::crypto::ring::default_provider().install_default());
+    drop(rustls::crypto::aws_lc_rs::default_provider().install_default());
     with_trust_roots(reqwest::Client::builder())
 }
 
