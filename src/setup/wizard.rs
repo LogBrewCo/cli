@@ -262,11 +262,12 @@ fn env_key_project(
     if crate::auth::inspect_auth_snapshot(env)?.authenticated || project.existing_key().is_none() {
         return Ok(None);
     }
-    let id = options
-        .project_id
-        .clone()
-        .or_else(|| env_value(project.env_text.as_str(), "LOGBREW_PROJECT_ID"))
-        .filter(|id| crate::ids::is_uuid(id));
+    let id = resolve_project_id(
+        env,
+        options.project_id.as_deref(),
+        project.env_text.as_str(),
+    )?
+    .filter(|id| crate::ids::is_uuid(id));
     if id.is_some() && crate::http::normalized_origin(env.base_url.as_str()).is_none() {
         return Err(invalid_api_url());
     }
@@ -312,10 +313,11 @@ async fn choose_project<R: BufRead, W: Write>(
     let key_present = project.existing_key().is_some();
     let existing =
         |(id, name): &(String, String)| ProjectChoice::Existing(id.clone(), name.clone());
-    let known_id = options.project_id.clone().or_else(|| {
-        env_value(project.env_text.as_str(), "LOGBREW_PROJECT_ID")
-            .filter(|id| crate::ids::is_uuid(id))
-    });
+    let known_id = resolve_project_id(
+        env,
+        options.project_id.as_deref(),
+        project.env_text.as_str(),
+    )?;
     let choice = match known_id {
         Some(id) => projects
             .iter()
@@ -684,6 +686,25 @@ fn ask<R: BufRead, W: Write>(
         return Err(canceled());
     }
     Ok(line.trim().to_owned())
+}
+
+/// Resolves the setup project UUID from explicit `--project`, process env, or the env file.
+fn resolve_project_id(
+    env: &CliEnvironment,
+    explicit: Option<&str>,
+    env_text: &str,
+) -> Result<Option<String>, RuntimeError> {
+    if let Some(id) = explicit {
+        return Ok(Some(id.to_owned()));
+    }
+    Ok(crate::default_project::resolve_process_env(env)?.or_else(|| env_project_id(env_text)))
+}
+
+/// Reads a valid project UUID from the project env file (`LOGBREW_PROJECT_ID` or `LOGBREW_PROJECT`).
+fn env_project_id(text: &str) -> Option<String> {
+    crate::default_project::resolve_env_text(text)
+        .ok()
+        .flatten()
 }
 
 /// Reads one variable from env-file text, ignoring empty values.

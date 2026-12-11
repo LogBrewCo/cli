@@ -125,6 +125,22 @@ agent JSON workflow guide.
 The default API URL is `https://api.logbrew.co`. Override it with
 `LOGBREW_API_URL` when testing against another LogBrew API.
 
+When you omit `--project` (or `--project-id`), the CLI resolves a default
+project for `analytics`, `doctor`, `issues ownership`, `issues assignees`, bulk
+issue updates, `debug-artifacts`, `deploy`, `explain span|release|metric`, and
+telemetry reads (`logs`, `issues`, `actions`, `releases`, `metrics`, `traces`,
+and `trace`). Resolution follows this order:
+
+1. Explicit `--project` or `--project-id` flag.
+2. Process environment variable `LOGBREW_PROJECT_ID` or `LOGBREW_PROJECT`.
+3. Repository `.env.local` or `.env` (written by `logbrew setup`), searching
+   from the current directory up to the Git repository root.
+
+Invalid UUIDs and conflicting `LOGBREW_PROJECT_ID` and `LOGBREW_PROJECT` values
+in the same scope fail before any network request. With a project read key in
+`LOGBREW_TOKEN`, optional telemetry reads keep the read key's single-project
+scope unchanged.
+
 Authentication uses either `LOGBREW_TOKEN` or the secured local access/refresh
 pair created by `logbrew login`. Interactive login uses a sign-in provider
 your LogBrew server offers: GitHub by default, or another one through

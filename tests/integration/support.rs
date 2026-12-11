@@ -104,6 +104,8 @@ pub(crate) fn test_env(
         token: token.map(str::to_owned),
         home,
         cwd: None,
+        project_id: None,
+        project: None,
     }
 }
 

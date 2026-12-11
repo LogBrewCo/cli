@@ -6,8 +6,8 @@ use super::{
 };
 use crate::ids::{infer_explain_target, is_uuid};
 use crate::{
-    CliError, Command, ExplainMetricTarget, ExplainReleaseTarget, ExplainSpanTarget, ExplainTarget,
-    IssueCorrectionTarget, IssueOccurrenceSelection,
+    CliEnvironment, CliError, Command, ExplainMetricTarget, ExplainReleaseTarget,
+    ExplainSpanTarget, ExplainTarget, IssueCorrectionTarget, IssueOccurrenceSelection,
 };
 
 /// Valid resources for explain.
@@ -156,16 +156,16 @@ fn parse_issue_occurrence(value: &str) -> Result<IssueOccurrenceSelection, CliEr
 }
 
 /// Parses `explain`.
-pub(super) fn parse_explain(args: &[String]) -> Result<Command, CliError> {
+pub(super) fn parse_explain(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let (resource, rest) = take_required_position(args, "resource", EXPLAIN_RESOURCE_NEXT_STEP)?;
     if resource == "span" {
-        return parse_explain_span(rest.as_slice());
+        return parse_explain_span(rest.as_slice(), env);
     }
     if resource == "release" {
-        return parse_explain_release(rest.as_slice());
+        return parse_explain_release(rest.as_slice(), env);
     }
     if matches!(resource.as_str(), "metric" | "metrics") {
-        return parse_explain_metric(rest.as_slice());
+        return parse_explain_metric(rest.as_slice(), env);
     }
     let (target, tail) = match resource.as_str() {
         "issue" => {
@@ -214,12 +214,12 @@ pub(super) fn parse_explain(args: &[String]) -> Result<Command, CliError> {
 }
 
 /// Parses one exact span without accepting trace-only or deployment-ambiguous reads.
-fn parse_explain_span(args: &[String]) -> Result<Command, CliError> {
+fn parse_explain_span(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let (trace_id, tail) = take_required_position(args, "trace_id", "provide the exact trace id")?;
     let (span_id, tail) =
         take_required_position(tail.as_slice(), "span_id", "provide the exact span id")?;
     let flags = parse_explain_scope_flags(tail.as_slice(), ExplainScopeKind::Span)?;
-    let project_id = required_explain_scope(flags.project_id, "--project", EXPLAIN_SPAN_NEXT_STEP)?;
+    let project_id = resolve_explain_project_id(flags.project_id, env, EXPLAIN_SPAN_NEXT_STEP)?;
     let environment =
         required_explain_scope(flags.environment, "--environment", EXPLAIN_SPAN_NEXT_STEP)?;
     let release = required_explain_scope(flags.release, "--release", EXPLAIN_SPAN_NEXT_STEP)?;
@@ -227,7 +227,7 @@ fn parse_explain_span(args: &[String]) -> Result<Command, CliError> {
         target: ExplainTarget::Span(ExplainSpanTarget {
             trace_id: normalize_w3c_id(trace_id.as_str(), 32, "invalid trace id")?,
             span_id: normalize_w3c_id(span_id.as_str(), 16, "invalid span id")?,
-            project_id: normalize_project_id(project_id.as_str(), EXPLAIN_SPAN_NEXT_STEP)?,
+            project_id,
             environment: normalize_explain_text(environment.as_str(), 256, EXPLAIN_SPAN_NEXT_STEP)?,
             release: normalize_explain_text(release.as_str(), 256, EXPLAIN_SPAN_NEXT_STEP)?,
         }),
@@ -303,12 +303,11 @@ fn validate_explain_id(value: &str, kind: ExplainIdKind) -> Result<String, CliEr
 }
 
 /// Parses one exact service-release investigation without accepting list ambiguity.
-fn parse_explain_release(args: &[String]) -> Result<Command, CliError> {
+fn parse_explain_release(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let (release, tail) =
         take_required_position(args, "release", "provide the exact release value")?;
     let flags = parse_explain_scope_flags(tail.as_slice(), ExplainScopeKind::Release)?;
-    let project_id =
-        required_explain_scope(flags.project_id, "--project", EXPLAIN_RELEASE_NEXT_STEP)?;
+    let project_id = resolve_explain_project_id(flags.project_id, env, EXPLAIN_RELEASE_NEXT_STEP)?;
     let environment = required_explain_scope(
         flags.environment,
         "--environment",
@@ -318,7 +317,7 @@ fn parse_explain_release(args: &[String]) -> Result<Command, CliError> {
         required_explain_scope(flags.service_name, "--service", EXPLAIN_RELEASE_NEXT_STEP)?;
     Ok(Command::Explain {
         target: ExplainTarget::Release(ExplainReleaseTarget {
-            project_id: normalize_project_id(project_id.as_str(), EXPLAIN_RELEASE_NEXT_STEP)?,
+            project_id,
             release: normalize_explain_text(release.as_str(), 256, EXPLAIN_RELEASE_NEXT_STEP)?,
             environment: normalize_explain_text(
                 environment.as_str(),
@@ -336,15 +335,14 @@ fn parse_explain_release(args: &[String]) -> Result<Command, CliError> {
 }
 
 /// Parses one semantics-preserving metric investigation query.
-fn parse_explain_metric(args: &[String]) -> Result<Command, CliError> {
+fn parse_explain_metric(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let (name, tail) = take_required_position(args, "name", "provide the exact metric name")?;
     let flags = parse_explain_scope_flags(tail.as_slice(), ExplainScopeKind::Metric)?;
-    let project_id =
-        required_explain_scope(flags.project_id, "--project", EXPLAIN_METRIC_NEXT_STEP)?;
+    let project_id = resolve_explain_project_id(flags.project_id, env, EXPLAIN_METRIC_NEXT_STEP)?;
     let since = required_explain_scope(flags.since, "--since", EXPLAIN_METRIC_NEXT_STEP)?;
     Ok(Command::Explain {
         target: ExplainTarget::Metric(ExplainMetricTarget {
-            project_id: normalize_project_id(project_id.as_str(), EXPLAIN_METRIC_NEXT_STEP)?,
+            project_id,
             name: normalize_explain_text(name.as_str(), 200, EXPLAIN_METRIC_NEXT_STEP)?,
             since: normalize_explain_text(since.as_str(), 64, EXPLAIN_METRIC_NEXT_STEP)?,
             until: normalize_optional_explain_text(flags.until, 64, EXPLAIN_METRIC_NEXT_STEP)?,
@@ -569,6 +567,21 @@ fn required_explain_scope(
     next: &'static str,
 ) -> Result<String, CliError> {
     value.ok_or(CliError::MissingArgument { argument, next })
+}
+
+/// Resolves an explicit `--project` value or falls back to the default project in `env`.
+fn resolve_explain_project_id(
+    explicit: Option<String>,
+    env: &CliEnvironment,
+    next: &'static str,
+) -> Result<String, CliError> {
+    match explicit {
+        Some(value) => normalize_project_id(value.as_str(), next),
+        None => crate::default_project::resolve(env)?.ok_or(CliError::MissingArgument {
+            argument: "--project",
+            next,
+        }),
+    }
 }
 
 /// Normalizes and validates one exact project UUID.

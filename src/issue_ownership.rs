@@ -5,7 +5,7 @@
 //! severity rules for issues and logs.
 
 use crate::ids::is_uuid;
-use crate::{CliError, Command, ReadOptions, ReadTarget, SetTarget};
+use crate::{CliEnvironment, CliError, Command, ReadOptions, ReadTarget, SetTarget};
 
 /// Recovery for malformed owner, activity, and ownership commands.
 pub const OWNERSHIP_NEXT_STEP: &str = "use logbrew issues owners <issue_id>, logbrew issues activity <issue_id> [--limit <1-200>] [--cursor-time <time> --cursor-id <id>], logbrew issues ownership --project <project_id>, or logbrew issues ownership set --project <project_id> [--rules <file>] [--codeowners <file>], each with optional --json";
@@ -38,6 +38,11 @@ pub fn is_command(args: &[String]) -> bool {
 /// Returns [`CliError::InvalidOwnershipCommand`], [`CliError::InvalidSeverityRuleCommand`], or
 /// [`CliError::InvalidOwnershipFile`] for any other form or an unusable file.
 pub fn parse(args: &[String]) -> Result<Command, CliError> {
+    parse_with_env(args, &CliEnvironment::empty())
+}
+
+/// Parses `issues owners|activity|ownership|rule ...` using default project resolution from `env`.
+pub(crate) fn parse_with_env(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let json = args.iter().filter(|arg| *arg == "--json").count();
     let words = args
         .iter()
@@ -56,10 +61,23 @@ pub fn parse(args: &[String]) -> Result<Command, CliError> {
             Ok(read(ReadTarget::IssueOwners(lower(issue)), json))
         }
         ["activity", issue, flags @ ..] if is_uuid(issue) => activity(issue, flags, json),
+        ["ownership"] => {
+            let project =
+                crate::default_project::resolve(env)?.ok_or(CliError::InvalidOwnershipCommand)?;
+            Ok(read(ReadTarget::IssueOwnership(project), json))
+        }
         ["ownership", "--project" | "--project-id", project] if is_uuid(project) => {
             Ok(read(ReadTarget::IssueOwnership(lower(project)), json))
         }
-        ["ownership", "set", flags @ ..] => set_ownership(flags, json),
+        ["ownership", inline] => {
+            let project = inline
+                .strip_prefix("--project=")
+                .or_else(|| inline.strip_prefix("--project-id="))
+                .filter(|value| is_uuid(value))
+                .ok_or(CliError::InvalidOwnershipCommand)?;
+            Ok(read(ReadTarget::IssueOwnership(lower(project)), json))
+        }
+        ["ownership", "set", flags @ ..] => set_ownership(flags, json, env),
         ["rule", issue, severity] if is_uuid(issue) && SEVERITIES.contains(severity) => {
             Ok(Command::Set {
                 target: SetTarget::IssueRule {
@@ -193,14 +211,21 @@ fn activity(issue: &str, flags: &[&str], json: bool) -> Result<Command, CliError
     })
 }
 
-/// Parses `ownership set --project <id> [--rules <file>] [--codeowners <file>]` and reads the
+/// Parses `ownership set [--project <id>] [--rules <file>] [--codeowners <file>]` and reads the
 /// files.
-fn set_ownership(flags: &[&str], json: bool) -> Result<Command, CliError> {
+fn set_ownership(flags: &[&str], json: bool, env: &CliEnvironment) -> Result<Command, CliError> {
     let (mut project_id, mut rules, mut codeowners) = (None, None, None);
     let mut flags = flags.iter();
     while let Some(flag) = flags.next() {
-        let value = flags.next().ok_or(CliError::InvalidOwnershipCommand)?;
-        let previous = match *flag {
+        let (flag, inline) = flag
+            .split_once('=')
+            .map_or((*flag, None), |(name, value)| (name, Some(value)));
+        let value = match inline {
+            Some(value) if matches!(flag, "--project" | "--project-id") => value,
+            Some(_) => return Err(CliError::InvalidOwnershipCommand),
+            None => *flags.next().ok_or(CliError::InvalidOwnershipCommand)?,
+        };
+        let previous = match flag {
             "--project" | "--project-id" if is_uuid(value) => project_id.replace(lower(value)),
             "--rules" => rules.replace(read_file(value)?),
             "--codeowners" => codeowners.replace(read_file(value)?),
@@ -210,10 +235,13 @@ fn set_ownership(flags: &[&str], json: bool) -> Result<Command, CliError> {
             return Err(CliError::InvalidOwnershipCommand);
         }
     }
-    let project_id = project_id.ok_or(CliError::InvalidOwnershipCommand)?;
     if rules.is_none() && codeowners.is_none() {
         return Err(CliError::InvalidOwnershipCommand);
     }
+    let project_id = match project_id {
+        Some(project_id) => project_id,
+        None => crate::default_project::resolve(env)?.ok_or(CliError::InvalidOwnershipCommand)?,
+    };
     Ok(Command::Set {
         target: SetTarget::IssueOwnership {
             project_id,

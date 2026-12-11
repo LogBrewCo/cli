@@ -12,7 +12,7 @@ mod retention;
 use crate::ids::is_uuid;
 use crate::{
     AnalyticsPathDirection, AnalyticsPathEventKind, AnalyticsPathOptions,
-    AnalyticsPathPropertyFilter, AnalyticsRetentionEventKind, CliError, Command,
+    AnalyticsPathPropertyFilter, AnalyticsRetentionEventKind, CliEnvironment, CliError, Command,
 };
 
 /// Exact recovery text shared by every malformed path invocation.
@@ -254,15 +254,23 @@ impl ScopeFlags {
         &self,
         grammar: Grammar,
         value_error: &'static str,
+        env: &CliEnvironment,
     ) -> Result<AnalyticsScope, CliError> {
-        let project_id = grammar
-            .required(self.project_id.as_deref(), "project")?
-            .trim();
-        if !is_uuid(project_id) {
-            return Err(grammar.invalid_argument("invalid project id"));
-        }
+        let project_id = match self.project_id.as_deref() {
+            Some(value) => {
+                let value = value.trim();
+                if !is_uuid(value) {
+                    return Err(grammar.invalid_argument("invalid project id"));
+                }
+                value.to_ascii_lowercase()
+            }
+            None => crate::default_project::resolve(env)?.ok_or(CliError::MissingArgument {
+                argument: "project",
+                next: grammar.next,
+            })?,
+        };
         Ok(AnalyticsScope {
-            project_id: project_id.to_ascii_lowercase(),
+            project_id,
             since: grammar.normalize_text(
                 grammar.required(self.since.as_deref(), "since")?,
                 64,
@@ -311,7 +319,7 @@ const fn retention_event_kind(kind: AnalyticsPathEventKind) -> AnalyticsRetentio
 }
 
 /// Parses the closed product-analytics namespace.
-pub(super) fn parse_analytics(args: &[String]) -> Result<Command, CliError> {
+pub(super) fn parse_analytics(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let normalized = normalize_json(args)?;
     let Some((resource, tail)) = normalized.split_first() else {
         return Err(CliError::MissingArgument {
@@ -320,13 +328,13 @@ pub(super) fn parse_analytics(args: &[String]) -> Result<Command, CliError> {
         });
     };
     match resource.as_str() {
-        "compare" | "comparison" | "segments" => compare::parse_compare(tail),
-        "funnel" | "funnels" => funnel::parse_funnel(tail),
-        "lifecycle" => lifecycle::parse_lifecycle(tail),
-        "overview" => overview::parse_overview(tail),
-        "paths" => parse_paths(tail),
-        "properties" | "property" | "dimensions" => properties::parse_properties(tail),
-        "retention" => retention::parse_retention(tail),
+        "compare" | "comparison" | "segments" => compare::parse_compare(tail, env),
+        "funnel" | "funnels" => funnel::parse_funnel(tail, env),
+        "lifecycle" => lifecycle::parse_lifecycle(tail, env),
+        "overview" => overview::parse_overview(tail, env),
+        "paths" => parse_paths(tail, env),
+        "properties" | "property" | "dimensions" => properties::parse_properties(tail, env),
+        "retention" => retention::parse_retention(tail, env),
         _ => Err(CliError::UnknownResource {
             resource: resource.clone(),
             next: ANALYTICS_NEXT_STEP,
@@ -358,7 +366,7 @@ fn normalize_json(args: &[String]) -> Result<Vec<String>, CliError> {
 }
 
 /// Parses one exact direction and its bounded path flags.
-fn parse_paths(args: &[String]) -> Result<Command, CliError> {
+fn parse_paths(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let grammar = PATH_GRAMMAR;
     let Some((direction, flags)) = args.split_first() else {
         return Err(CliError::MissingArgument {
@@ -380,7 +388,7 @@ fn parse_paths(args: &[String]) -> Result<Command, CliError> {
 
     let parsed = parse_path_flags(flags)?;
     Ok(Command::AnalyticsPaths {
-        options: parsed.finish(direction)?,
+        options: parsed.finish(direction, env)?,
         json: parsed.scope.json,
     })
 }
@@ -487,10 +495,14 @@ impl Default for ParsedPathFlags {
 
 impl ParsedPathFlags {
     /// Requires and normalizes every public request field.
-    fn finish(&self, direction: AnalyticsPathDirection) -> Result<AnalyticsPathOptions, CliError> {
+    fn finish(
+        &self,
+        direction: AnalyticsPathDirection,
+        env: &CliEnvironment,
+    ) -> Result<AnalyticsPathOptions, CliError> {
         let scope = self
             .scope
-            .finish(PATH_GRAMMAR, "invalid analytics path value")?;
+            .finish(PATH_GRAMMAR, "invalid analytics path value", env)?;
         let anchor_kind = PATH_GRAMMAR.normalize_event_kind(
             required(self.anchor_kind.as_deref(), "anchor-kind")?,
             "invalid anchor kind",
@@ -587,24 +599,27 @@ mod tests {
 
     #[test]
     fn parses_aliases_into_one_stable_request() -> Result<(), Box<dyn std::error::Error>> {
-        let command = parse_analytics(&args(&[
-            "paths",
-            "after",
-            "--project-id",
-            "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
-            "--since=24h",
-            "--anchor-kind",
-            "page-view",
-            "--anchor-event",
-            "/pricing",
-            "--env",
-            "production",
-            "--property",
-            "tag.plan=pro",
-            "--property=resource.framework.name=React",
-            "--keep-repeated",
-            "--json",
-        ]))?;
+        let command = parse_analytics(
+            &args(&[
+                "paths",
+                "after",
+                "--project-id",
+                "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
+                "--since=24h",
+                "--anchor-kind",
+                "page-view",
+                "--anchor-event",
+                "/pricing",
+                "--env",
+                "production",
+                "--property",
+                "tag.plan=pro",
+                "--property=resource.framework.name=React",
+                "--keep-repeated",
+                "--json",
+            ]),
+            &CliEnvironment::empty(),
+        )?;
 
         let Command::AnalyticsPaths { options, json } = command else {
             return Err("wrong command".into());
@@ -637,16 +652,17 @@ mod tests {
             "--anchor-event",
             "checkout_started",
         ];
-        assert!(parse_analytics(&args(&base[..8])).is_err());
+        let empty = CliEnvironment::empty();
+        assert!(parse_analytics(&args(&base[..8]), &empty).is_err());
 
         let mut unsafe_event = base.to_vec();
         unsafe_event[9] = "checkout started";
-        assert!(parse_analytics(&args(&unsafe_event)).is_err());
+        assert!(parse_analytics(&args(&unsafe_event), &empty).is_err());
 
         let mut duplicate = base.to_vec();
         duplicate.extend(["--project-id", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"]);
         assert!(matches!(
-            parse_analytics(&args(&duplicate)),
+            parse_analytics(&args(&duplicate), &empty),
             Err(CliError::DuplicateFlag {
                 flag: "--project",
                 ..
@@ -655,11 +671,11 @@ mod tests {
 
         let mut too_deep = base.to_vec();
         too_deep.extend(["--depth", "9"]);
-        assert!(parse_analytics(&args(&too_deep)).is_err());
+        assert!(parse_analytics(&args(&too_deep), &empty).is_err());
 
         let mut unsafe_property = base.to_vec();
         unsafe_property.extend(["--property", "tag.user_id=123"]);
-        assert!(parse_analytics(&args(&unsafe_property)).is_err());
+        assert!(parse_analytics(&args(&unsafe_property), &empty).is_err());
 
         let mut duplicate_property = base.to_vec();
         duplicate_property.extend([
@@ -668,7 +684,7 @@ mod tests {
             "--property-filter",
             "tag.plan=pro",
         ]);
-        assert!(parse_analytics(&args(&duplicate_property)).is_err());
+        assert!(parse_analytics(&args(&duplicate_property), &empty).is_err());
 
         let mut too_many_properties = base.to_vec();
         too_many_properties.extend([
@@ -683,6 +699,6 @@ mod tests {
             "--property",
             "tag.e=5",
         ]);
-        assert!(parse_analytics(&args(&too_many_properties)).is_err());
+        assert!(parse_analytics(&args(&too_many_properties), &empty).is_err());
     }
 }

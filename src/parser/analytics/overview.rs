@@ -1,7 +1,7 @@
 //! Closed product-analytics overview command grammar.
 
 use super::{Grammar, ScopeFlags};
-use crate::{AnalyticsOverviewOptions, CliError, Command};
+use crate::{AnalyticsOverviewOptions, CliEnvironment, CliError, Command};
 
 /// Exact recovery text shared by every malformed overview invocation.
 pub(super) const ANALYTICS_OVERVIEW_NEXT_STEP: &str = "use logbrew analytics overview --project <project_id> --since <24h|RFC3339> with optional --until, --interval auto|1m|5m|15m|1h|6h|1d, --service, --release, --environment, --top-limit 1-20, and --json";
@@ -10,7 +10,7 @@ pub(super) const ANALYTICS_OVERVIEW_NEXT_STEP: &str = "use logbrew analytics ove
 const GRAMMAR: Grammar = Grammar::new("analytics overview", ANALYTICS_OVERVIEW_NEXT_STEP);
 
 /// Parses one bounded project activity and capture-quality overview.
-pub(super) fn parse_overview(args: &[String]) -> Result<Command, CliError> {
+pub(super) fn parse_overview(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let mut parsed = ParsedOverviewFlags::default();
     let mut seen = Vec::new();
     let mut index = 0;
@@ -53,7 +53,7 @@ pub(super) fn parse_overview(args: &[String]) -> Result<Command, CliError> {
     }
 
     Ok(Command::AnalyticsOverview {
-        options: parsed.finish()?,
+        options: parsed.finish(env)?,
         json: parsed.scope.json,
     })
 }
@@ -75,10 +75,10 @@ struct ParsedOverviewFlags {
 
 impl ParsedOverviewFlags {
     /// Requires and normalizes every public request field.
-    fn finish(&self) -> Result<AnalyticsOverviewOptions, CliError> {
+    fn finish(&self, env: &CliEnvironment) -> Result<AnalyticsOverviewOptions, CliError> {
         let scope = self
             .scope
-            .finish(GRAMMAR, "invalid analytics overview value")?;
+            .finish(GRAMMAR, "invalid analytics overview value", env)?;
         let interval = normalize_interval(self.interval.as_deref())?;
         let top_limit = GRAMMAR.bounded_u8(
             self.top_limit.as_deref().map(str::trim),
@@ -124,20 +124,23 @@ mod tests {
 
     #[test]
     fn parses_exact_scope_aliases_and_defaults() -> Result<(), Box<dyn std::error::Error>> {
-        let command = parse_overview(&args(&[
-            "--project-id",
-            "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
-            "--since=24h",
-            "--interval",
-            "5M",
-            "--service-name",
-            "checkout-api",
-            "--env",
-            "production",
-            "--limit",
-            "12",
-            "--json",
-        ]))?;
+        let command = parse_overview(
+            &args(&[
+                "--project-id",
+                "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
+                "--since=24h",
+                "--interval",
+                "5M",
+                "--service-name",
+                "checkout-api",
+                "--env",
+                "production",
+                "--limit",
+                "12",
+                "--json",
+            ]),
+            &CliEnvironment::empty(),
+        )?;
 
         let Command::AnalyticsOverview { options, json } = command else {
             return Err("wrong command".into());
@@ -189,7 +192,7 @@ mod tests {
                 "secret",
             ],
         ] {
-            assert!(parse_overview(&args(values.as_slice())).is_err());
+            assert!(parse_overview(&args(values.as_slice()), &CliEnvironment::empty()).is_err());
         }
     }
 }

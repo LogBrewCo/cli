@@ -734,6 +734,8 @@ fn environment(root: &std::path::Path) -> CliEnvironment {
         token: None,
         home: None,
         cwd: Some(root.to_path_buf()),
+        project_id: None,
+        project: None,
     }
 }
 

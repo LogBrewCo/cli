@@ -206,6 +206,12 @@ pub enum CliError {
     /// Project setup source is malformed.
     #[error("invalid setup source: {0}")]
     InvalidSetupSource(String),
+    /// Default project ID from environment or repository env file is not a valid UUID.
+    #[error("invalid default project id")]
+    InvalidDefaultProject,
+    /// Both `LOGBREW_PROJECT_ID` and `LOGBREW_PROJECT` are set to different values in one scope.
+    #[error("conflicting default project ids")]
+    ConflictingDefaultProject,
 }
 
 /// Runtime error for command execution.
@@ -652,8 +658,36 @@ const fn cli_error_code(error: &CliError) -> &'static str {
             "invalid_native_debug_command"
         }
         CliError::InvalidSetupSource(_) => "invalid_setup_source",
+        CliError::InvalidDefaultProject => "invalid_default_project",
+        CliError::ConflictingDefaultProject => "conflicting_default_project",
     }
 }
+
+/// Next step for an unknown support ticket category.
+const SUPPORT_CATEGORY_NEXT_STEP: &str = "use sdk_install_failure, ingest_failure, auth_failure, project_setup, dashboard_issue, docs_confusion, cli_issue, mobile_issue, billing_question, or other";
+/// Next step for an invalid pagination flag combination.
+const PAGINATION_NEXT_STEP: &str = "use --pagination cursor alone for the first page, then use --cursor-time and --cursor-id together from next_cursor";
+/// Next step for an invalid investigation command.
+const INVESTIGATION_NEXT_STEP: &str = "use logbrew investigate issue <issue_id> or logbrew explain issue <issue_id> with optional --occurrence recommended|first|latest|<occurrence_id>, or append verify --baseline-occurrence <occurrence_id> --candidate-deployment <deployment_id>; both forms accept --json";
+/// Next step for an invalid `projects create` command.
+const PROJECT_CREATE_NEXT_STEP: &str = "use logbrew projects create <name> --ingest-key-file <path> with optional --kind server|browser|sdk|cli, runtime, environment, repository, discovery components, --abandon-retry, and --json";
+/// Next step for an invalid `projects keys create` command.
+const PROJECT_INGEST_KEY_CREATE_NEXT_STEP: &str = "use logbrew projects keys create <project_id> --ingest-key-file <path> with optional --label, --kind sdk|browser|server|cli|artifact|read, --abandon-retry, and --json";
+/// Next step for an invalid `mcp` command.
+const MCP_NEXT_STEP: &str = "use logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>], logbrew mcp grants, or logbrew mcp revoke <grant_id> --yes";
+/// Next step for an invalid `operations` command.
+const OPERATIONS_NEXT_STEP: &str = "use logbrew operations list or logbrew operations show <operation_id>, with optional --since, --until, --environment, --release, and --json";
+/// Next step for an invalid `issues` triage command.
+const ISSUE_TRIAGE_NEXT_STEP: &str = "use logbrew issues archive|resolve|reopen|unassign <issue_id>..., where archive takes one of --until escalating, --for <1m-365d>, --events <count>, or --users <count>, logbrew issues priority high|medium|low <issue_id>..., or logbrew issues assign <user_id|me|team:<team_id>> <issue_id>..., with --project <project_id> for more than one issue (up to 100), or logbrew issues assignees --project <project_id>, each with optional --json";
+/// Next step for an invalid `projects` command.
+const PROJECTS_NEXT_STEP: &str = "use logbrew projects [--json], logbrew projects repositories [discover --provider <provider> --repository <id>] [--json], or logbrew projects --help";
+/// Next step for an invalid `debug-artifacts` command.
+const NATIVE_DEBUG_NEXT_STEP: &str = "use logbrew debug-artifacts upload <path> --project <project_id> --release <release> --environment <environment> --service <service> with optional --expect-image-uuid, --dry-run, and --json";
+/// Next step for an invalid default project UUID in environment or `.env` files.
+const INVALID_DEFAULT_PROJECT_NEXT_STEP: &str = "set LOGBREW_PROJECT_ID or LOGBREW_PROJECT to a project UUID from logbrew projects, or pass --project <project_id>";
+/// Next step for conflicting default project environment variables.
+const CONFLICTING_DEFAULT_PROJECT_NEXT_STEP: &str =
+    "set only one of LOGBREW_PROJECT_ID or LOGBREW_PROJECT, or pass --project <project_id>";
 
 /// Returns the next step for a parse error.
 const fn cli_error_next_step(error: &CliError) -> &'static str {
@@ -666,12 +700,8 @@ const fn cli_error_next_step(error: &CliError) -> &'static str {
         | CliError::InvalidIssueCursor(_)
         | CliError::InvalidMetricCursor(_)
         | CliError::InvalidTraceCursor(_)
-        | CliError::InvalidSupportCursor(_) => {
-            "use --pagination cursor alone for the first page, then use --cursor-time and --cursor-id together from next_cursor"
-        }
-        CliError::UnknownSupportCategory => {
-            "use sdk_install_failure, ingest_failure, auth_failure, project_setup, dashboard_issue, docs_confusion, cli_issue, mobile_issue, billing_question, or other"
-        }
+        | CliError::InvalidSupportCursor(_) => PAGINATION_NEXT_STEP,
+        CliError::UnknownSupportCategory => SUPPORT_CATEGORY_NEXT_STEP,
         CliError::InvalidSupportTicketId => {
             "use the ticket_id returned by logbrew support create or list"
         }
@@ -687,28 +717,18 @@ const fn cli_error_next_step(error: &CliError) -> &'static str {
         CliError::InvalidSupportContext => {
             "use --context with 1 to 4000 characters after trimming whitespace"
         }
-        CliError::InvalidInvestigationCommand => {
-            "use logbrew investigate issue <issue_id> or logbrew explain issue <issue_id> with optional --occurrence recommended|first|latest|<occurrence_id>, or append verify --baseline-occurrence <occurrence_id> --candidate-deployment <deployment_id>; both forms accept --json"
-        }
+        CliError::InvalidInvestigationCommand => INVESTIGATION_NEXT_STEP,
         CliError::InvalidDoctorCommand => {
             "use logbrew doctor --project <project_id> with optional --json"
         }
-        CliError::InvalidProjectCreateCommand => {
-            "use logbrew projects create <name> --ingest-key-file <path> with optional --kind server|browser|sdk|cli, runtime, environment, repository, discovery components, --abandon-retry, and --json"
-        }
-        CliError::InvalidProjectIngestKeyCreateCommand => {
-            "use logbrew projects keys create <project_id> --ingest-key-file <path> with optional --label, --kind sdk|browser|server|cli|artifact|read, --abandon-retry, and --json"
-        }
+        CliError::InvalidProjectCreateCommand => PROJECT_CREATE_NEXT_STEP,
+        CliError::InvalidProjectIngestKeyCreateCommand => PROJECT_INGEST_KEY_CREATE_NEXT_STEP,
         CliError::InvalidProjectArchiveCommand => {
             "use logbrew projects archive <project_id> --yes with optional --json"
         }
-        CliError::InvalidMcpCommand => {
-            "use logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>], logbrew mcp grants, or logbrew mcp revoke <grant_id> --yes"
-        }
+        CliError::InvalidMcpCommand => MCP_NEXT_STEP,
         CliError::InvalidLocalCommand => "use logbrew local [--port <port>] [--json] [--quiet]",
-        CliError::InvalidOperationsCommand => {
-            "use logbrew operations list or logbrew operations show <operation_id>, with optional --since, --until, --environment, --release, and --json"
-        }
+        CliError::InvalidOperationsCommand => OPERATIONS_NEXT_STEP,
         CliError::InvalidOperationId => "run logbrew operations list for the ids",
         CliError::InvalidBillingCommand => {
             "use logbrew billing upgrade pro|business or logbrew billing portal, with optional --json"
@@ -719,27 +739,23 @@ const fn cli_error_next_step(error: &CliError) -> &'static str {
         }
         CliError::InvalidSeverityRuleCommand => crate::issue_ownership::RULE_NEXT_STEP,
         CliError::InvalidInboxCommand => crate::issue_ownership::INBOX_NEXT_STEP,
-        CliError::InvalidIssueTriageCommand => {
-            "use logbrew issues archive|resolve|reopen|unassign <issue_id>..., where archive takes one of --until escalating, --for <1m-365d>, --events <count>, or --users <count>, logbrew issues priority high|medium|low <issue_id>..., or logbrew issues assign <user_id|me|team:<team_id>> <issue_id>..., with --project <project_id> for more than one issue (up to 100), or logbrew issues assignees --project <project_id>, each with optional --json"
-        }
+        CliError::InvalidIssueTriageCommand => ISSUE_TRIAGE_NEXT_STEP,
         CliError::InvalidProjectDeletionCommand => {
             "use logbrew projects delete <project_id> --confirm <project_id> with optional --json"
         }
         CliError::InvalidDeploymentCommand => crate::deployment::DEPLOYMENT_NEXT_STEP,
-        CliError::InvalidProjectsCommand => {
-            "use logbrew projects [--json], logbrew projects repositories [discover --provider <provider> --repository <id>] [--json], or logbrew projects --help"
-        }
+        CliError::InvalidProjectsCommand => PROJECTS_NEXT_STEP,
         CliError::InvalidLoginProvider => {
             "use --provider github or another provider your LogBrew server offers"
         }
         CliError::InvalidUsageCommand => "use logbrew usage with optional --json",
-        CliError::InvalidNativeDebugCommand => {
-            "use logbrew debug-artifacts upload <path> --project <project_id> --release <release> --environment <environment> --service <service> with optional --expect-image-uuid, --dry-run, and --json"
-        }
+        CliError::InvalidNativeDebugCommand => NATIVE_DEBUG_NEXT_STEP,
         CliError::InvalidNativeDebugIdentity => {
             "use a UUID in 8-4-4-4-12 form and architecture arm, arm64, arm64e, x86, or x86_64"
         }
         CliError::InvalidSetupSource(_) => "use --source api, cli, or sdk",
+        CliError::InvalidDefaultProject => INVALID_DEFAULT_PROJECT_NEXT_STEP,
+        CliError::ConflictingDefaultProject => CONFLICTING_DEFAULT_PROJECT_NEXT_STEP,
         CliError::MissingArgument { next, .. }
         | CliError::MissingFlagValue { next, .. }
         | CliError::DuplicateFlag { next, .. }

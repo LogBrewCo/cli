@@ -252,6 +252,8 @@ async_test!(writes_http_errors_as_json_with_network_next_step -> TestResult, {
         token: Some("test-token".to_owned()),
         home: Some(std::env::temp_dir().join("logbrew-http-error-home")),
         cwd: None,
+        project_id: None,
+        project: None,
     };
     let error = failed_command(&command, &env).await?;
     let body: serde_json::Value = serde_json::from_str(&runtime_error_text(&error)?)?;

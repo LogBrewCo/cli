@@ -81,7 +81,7 @@ struct DeploymentResponse {
 }
 
 /// Parses the closed deployment command without reflecting invalid values.
-pub(crate) fn parse(args: &[String]) -> Result<Command, CliError> {
+pub(crate) fn parse_with_env(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let mut flags = DeploymentFlags::default();
     let mut index = 0;
     while let Some(raw) = args.get(index) {
@@ -120,15 +120,26 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, CliError> {
         index += 1;
     }
 
+    let deployment_id = required(flags.deployment_id)?;
+    let release = required(flags.release)?;
+    let environment = required(flags.environment)?;
+    let service_name = required(flags.service_name)?;
+    let status = parse_status(required(flags.status)?.as_str())?;
+    let started_at = required(flags.started_at)?;
+    let finished_at = required(flags.finished_at)?;
+    let project_id = match flags.project_id {
+        Some(project_id) => project_id,
+        None => crate::default_project::resolve(env)?.ok_or(CliError::InvalidDeploymentCommand)?,
+    };
     let raw = DeploymentRecordOptions {
-        deployment_id: required(flags.deployment_id)?,
-        project_id: required(flags.project_id)?,
-        release: required(flags.release)?,
-        environment: required(flags.environment)?,
-        service_name: required(flags.service_name)?,
-        status: parse_status(required(flags.status)?.as_str())?,
-        started_at: required(flags.started_at)?,
-        finished_at: required(flags.finished_at)?,
+        deployment_id,
+        project_id,
+        release,
+        environment,
+        service_name,
+        status,
+        started_at,
+        finished_at,
         commit_sha: flags.commit_sha,
     };
     let normalized = normalize(&raw)?;

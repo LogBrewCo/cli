@@ -6,7 +6,7 @@
 //! `--until escalating`, `--for <duration>`, `--events <count>`, or `--users <count>`.
 
 use crate::ids::is_uuid;
-use crate::{CliError, Command, ReadTarget, SetTarget};
+use crate::{CliEnvironment, CliError, Command, ReadTarget, SetTarget};
 
 /// Most issues one bulk request may name.
 const MAX_ISSUES: usize = 100;
@@ -110,6 +110,11 @@ pub struct IssueBulkOptions {
 /// One issue without `--project` updates that issue. `--project` updates every named issue of
 /// that project in one request and is required for more than one issue.
 pub fn parse(args: &[String]) -> Result<Command, CliError> {
+    parse_with_env(args, &CliEnvironment::empty())
+}
+
+/// Parses `logbrew issues` triage commands using default project resolution from `env`.
+pub(crate) fn parse_with_env(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let json = args.iter().filter(|arg| *arg == "--json").count();
     let mut words = args
         .iter()
@@ -130,32 +135,17 @@ pub fn parse(args: &[String]) -> Result<Command, CliError> {
             _ => return Err(CliError::InvalidIssueTriageCommand),
         },
         Some("unassign") => (None, None, Some("none")),
-        Some("assignees") => {
-            return match (words.next(), words.next(), words.next()) {
-                (Some("--project" | "--project-id"), Some(project), None)
-                    if json < 2 && is_uuid(project) =>
-                {
-                    Ok(Command::Read {
-                        target: ReadTarget::IssueAssignees(project.to_ascii_lowercase()),
-                        options: Box::default(),
-                        json: json == 1,
-                    })
-                }
-                _ => Err(CliError::InvalidIssueTriageCommand),
-            };
-        }
+        Some("assignees") => return parse_assignees(words, json, env),
         _ => return Err(CliError::InvalidIssueTriageCommand),
     };
     let mut project_id = None;
     let mut archive = None;
     let mut issue_ids: Vec<String> = Vec::new();
     while let Some(word) = words.next() {
-        if matches!(word, "--project" | "--project-id") {
-            let value = words.next().filter(|value| is_uuid(value));
-            if project_id.is_some() || value.is_none() {
+        if let Some(value) = parse_project_flag(word, &mut words)? {
+            if project_id.replace(value).is_some() {
                 return Err(CliError::InvalidIssueTriageCommand);
             }
-            project_id = value.map(str::to_ascii_lowercase);
         } else if matches!(word, "--until" | "--for" | "--events" | "--users") {
             let condition = IssueArchiveCondition::parse(word, words.next());
             if status != Some("archived") || archive.is_some() || condition.is_none() {
@@ -191,7 +181,12 @@ pub fn parse(args: &[String]) -> Result<Command, CliError> {
                 },
             }
         }
-        (Some(project_id), _) if issue_ids.iter().all(|id| is_uuid(id)) => {
+        (explicit_project, _) if issue_ids.iter().all(|id| is_uuid(id)) => {
+            let project_id = match explicit_project {
+                Some(project_id) => project_id,
+                None => crate::default_project::resolve(env)?
+                    .ok_or(CliError::InvalidIssueTriageCommand)?,
+            };
             SetTarget::IssueBulk(IssueBulkOptions {
                 project_id,
                 issue_ids: issue_ids.iter().map(|id| id.to_ascii_lowercase()).collect(),
@@ -204,6 +199,57 @@ pub fn parse(args: &[String]) -> Result<Command, CliError> {
         _ => return Err(CliError::InvalidIssueTriageCommand),
     };
     Ok(Command::Set { target, json })
+}
+
+/// Parses `--project` or `--project-id` (separate or `=`-joined UUID) when `word` matches.
+fn parse_project_flag<'a, I>(word: &str, words: &mut I) -> Result<Option<String>, CliError>
+where
+    I: Iterator<Item = &'a str>,
+{
+    let raw = if matches!(word, "--project" | "--project-id") {
+        words.next()
+    } else if let Some(value) = word
+        .strip_prefix("--project=")
+        .or_else(|| word.strip_prefix("--project-id="))
+    {
+        Some(value)
+    } else {
+        return Ok(None);
+    };
+    let project = raw
+        .filter(|value| is_uuid(value))
+        .ok_or(CliError::InvalidIssueTriageCommand)?;
+    Ok(Some(project.to_ascii_lowercase()))
+}
+
+/// Parses `logbrew issues assignees [--project <project_id>] [--json]`.
+fn parse_assignees<'a, I>(
+    mut words: I,
+    json: usize,
+    env: &CliEnvironment,
+) -> Result<Command, CliError>
+where
+    I: Iterator<Item = &'a str>,
+{
+    if json > 1 {
+        return Err(CliError::InvalidIssueTriageCommand);
+    }
+    let project = match words.next() {
+        Some(word) => {
+            let value =
+                parse_project_flag(word, &mut words)?.ok_or(CliError::InvalidIssueTriageCommand)?;
+            if words.next().is_some() {
+                return Err(CliError::InvalidIssueTriageCommand);
+            }
+            value
+        }
+        None => crate::default_project::resolve(env)?.ok_or(CliError::InvalidIssueTriageCommand)?,
+    };
+    Ok(Command::Read {
+        target: ReadTarget::IssueAssignees(project),
+        options: Box::default(),
+        json: json == 1,
+    })
 }
 
 /// Request body for a bulk update.

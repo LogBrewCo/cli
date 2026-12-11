@@ -215,6 +215,7 @@ Singular read aliases: logbrew read log, read release, show log, list issue, get
 Pasted IDs: logbrew issue_123 or logbrew <trace_id>.
 Examples: logbrew examples.
 Topic help: logbrew logs --help, logbrew help logs, logbrew help read logs, or logbrew help json.
+Default project: --project wins over LOGBREW_PROJECT_ID or LOGBREW_PROJECT, then .env.local or .env.
 JSON mode: logbrew --json status and logbrew status --json both work.
 Use --json for stable machine-readable output.";
 
@@ -313,6 +314,8 @@ Usage:
   logbrew auth status [--json]
 
 Status checks API reachability and authentication.
+Doctor checks the configured default project when LOGBREW_PROJECT_ID, LOGBREW_PROJECT, or a \
+repository env file is set, and falls back to status when no project is set.
 Whoami/me return the authenticated account identity.";
 
 /// Version command help text.
@@ -901,7 +904,9 @@ Release investigation requires the exact project, environment, and service ident
                             distinct release when captured, with raw signal-count deltas, trace error-rate \
                             direction, observation windows, and explicit capture/retry guidance. These \
                             observations are not traffic-normalized and never claim deployment causality.
-Pasted UUID/issue_* values are treated as issues; 32-hex/trace_* values are treated as traces.";
+Pasted UUID/issue_* values are treated as issues; 32-hex/trace_* values are treated as traces.
+For span, release, and metric explanations, omitting --project resolves LOGBREW_PROJECT_ID or \
+LOGBREW_PROJECT from the environment, then .env.local or .env in the repository.";
 
 /// Completed deployment capture help text.
 const DEPLOY_HELP: &str = "\
@@ -913,6 +918,8 @@ Usage:
 
 Records one completed deployment boundary for release timelines and before/after comparisons.
 Use the exact project, release, environment, and service values sent by runtime telemetry.
+If --project is omitted, LogBrew resolves LOGBREW_PROJECT_ID or LOGBREW_PROJECT from the \
+environment, then .env.local or .env in the repository.
 deployment_id is caller-owned and idempotent: retry the exact same record safely; use a new id \
                            for different content.
 The command uses your account sign-in, or a project artifact key in LOGBREW_TOKEN for release \
@@ -958,6 +965,8 @@ Overview uses schema version 4, properties, compare, and retention use schema ve
 and funnel use schema version 2, and lifecycle uses schema version 1.
 Read the events behind an example with logbrew read actions --session <id> or --user <id>, and \
 its page views with logbrew read trace <trace_id>.
+If --project is omitted, LogBrew resolves LOGBREW_PROJECT_ID or LOGBREW_PROJECT from the \
+environment, then .env.local or .env in the repository.
 Next: start with overview, inspect properties for traffic sources, then choose funnel with \
 --breakdown tag.utm_source for conversion by source, compare for context differences, paths for \
 journeys, retention for return behavior, or lifecycle for population change.";
@@ -1227,7 +1236,9 @@ LOGBREW_TOKEN reports uploaded state and requires a later account-authenticated 
 performs the same local validation without authentication or network access. Upload limits are \
 256 MiB per thin debug object and 512 MiB per source file or resumable upload session. Large \
 uploads use fixed 4 MiB resumable chunks. Local paths and filenames are never included in output \
-or API metadata. Android ELF identity uses the first 16 GNU Build ID bytes in lowercase UUID form.";
+or API metadata. Android ELF identity uses the first 16 GNU Build ID bytes in lowercase UUID form.
+If --project is omitted, LogBrew resolves LOGBREW_PROJECT_ID or LOGBREW_PROJECT from the \
+environment, then .env.local or .env in the repository.";
 
 /// Set command help text.
 const SET_HELP: &str = "\
@@ -1282,6 +1293,9 @@ Assign takes a user ID, me, or team:<team_id>; logbrew issues assignees lists ev
 Inbox lists issues others assigned to you or your teams; inbox read marks them read.
 With --project, one request updates up to 100 issues of that project and reports each one as \
                         updated, unchanged, or not found.
+For bulk issue changes, assignees, and ownership commands, omitting --project resolves \
+                        LOGBREW_PROJECT_ID or LOGBREW_PROJECT from the environment, then \
+                        .env.local or .env in the repository.
 Owners lists who owns an issue: matching ownership rules first, then CODEOWNERS lines, then people \
                         who recently changed it. Activity lists every change, newest first.
 Ownership set reads local files: --rules takes one type:pattern owner rule per line (types path, \

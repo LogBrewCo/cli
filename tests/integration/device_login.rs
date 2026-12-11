@@ -100,6 +100,8 @@ fn env(server: &MockServer, home: &std::path::Path) -> CliEnvironment {
         token: None,
         home: Some(home.to_path_buf()),
         cwd: None,
+        project_id: None,
+        project: None,
     }
 }
 

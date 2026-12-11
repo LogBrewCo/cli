@@ -213,6 +213,8 @@ fn environment(token: Option<&str>, home: Option<std::path::PathBuf>) -> CliEnvi
         token: token.map(str::to_owned),
         home,
         cwd: None,
+        project_id: None,
+        project: None,
     }
 }
 

@@ -6,6 +6,7 @@ use logbrew_cli::parse_command;
 mod action_filter_recovery;
 mod command_shaped_help;
 mod commands;
+mod default_project;
 mod flag_recovery;
 mod help_errors;
 mod help_text;

@@ -1,7 +1,7 @@
 //! Closed product-analytics property-catalog command grammar.
 
 use super::{Grammar, ScopeFlags};
-use crate::{AnalyticsPropertyOptions, CliError, Command};
+use crate::{AnalyticsPropertyOptions, CliEnvironment, CliError, Command};
 
 /// Exact recovery text shared by every malformed property-catalog invocation.
 pub(super) const ANALYTICS_PROPERTIES_NEXT_STEP: &str = "use logbrew analytics properties --project <project_id> --since <24h|RFC3339> with optional --until, --service, --release, --environment, --limit 1-50, and --json";
@@ -10,7 +10,7 @@ pub(super) const ANALYTICS_PROPERTIES_NEXT_STEP: &str = "use logbrew analytics p
 const GRAMMAR: Grammar = Grammar::new("analytics properties", ANALYTICS_PROPERTIES_NEXT_STEP);
 
 /// Parses one bounded privacy-safe analytics property catalog read.
-pub(super) fn parse_properties(args: &[String]) -> Result<Command, CliError> {
+pub(super) fn parse_properties(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let mut parsed = ParsedPropertyFlags::default();
     let mut seen = Vec::new();
     let mut index = 0;
@@ -47,7 +47,7 @@ pub(super) fn parse_properties(args: &[String]) -> Result<Command, CliError> {
     }
 
     Ok(Command::AnalyticsProperties {
-        options: parsed.finish()?,
+        options: parsed.finish(env)?,
         json: parsed.scope.json,
     })
 }
@@ -68,10 +68,10 @@ struct ParsedPropertyFlags {
 
 impl ParsedPropertyFlags {
     /// Requires and normalizes every public request field.
-    fn finish(&self) -> Result<AnalyticsPropertyOptions, CliError> {
+    fn finish(&self, env: &CliEnvironment) -> Result<AnalyticsPropertyOptions, CliError> {
         let scope = self
             .scope
-            .finish(GRAMMAR, "invalid analytics property value")?;
+            .finish(GRAMMAR, "invalid analytics property value", env)?;
         Ok(AnalyticsPropertyOptions {
             project_id: scope.project_id,
             since: scope.since,
@@ -97,18 +97,21 @@ mod tests {
 
     #[test]
     fn parses_exact_scope_aliases_and_defaults() -> Result<(), Box<dyn std::error::Error>> {
-        let command = parse_properties(&args(&[
-            "--project-id",
-            "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
-            "--since=24h",
-            "--service-name",
-            "checkout-api",
-            "--env",
-            "production",
-            "--limit",
-            "40",
-            "--json",
-        ]))?;
+        let command = parse_properties(
+            &args(&[
+                "--project-id",
+                "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
+                "--since=24h",
+                "--service-name",
+                "checkout-api",
+                "--env",
+                "production",
+                "--limit",
+                "40",
+                "--json",
+            ]),
+            &CliEnvironment::empty(),
+        )?;
 
         let Command::AnalyticsProperties { options, json } = command else {
             return Err("wrong command".into());
@@ -151,7 +154,7 @@ mod tests {
                 "secret",
             ],
         ] {
-            assert!(parse_properties(&args(values.as_slice())).is_err());
+            assert!(parse_properties(&args(values.as_slice()), &CliEnvironment::empty()).is_err());
         }
     }
 }

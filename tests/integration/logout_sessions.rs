@@ -209,6 +209,8 @@ async_test!(logout_keeps_legacy_credentials_local_when_api_url_is_invalid -> Res
         token: None,
         home: Some(home),
         cwd: None,
+        project_id: None,
+        project: None,
     };
     let mut output = Vec::new();
 
