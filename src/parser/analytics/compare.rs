@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use crate::{
     AnalyticsSegment, AnalyticsSegmentComparisonOptions, AnalyticsSegmentPropertyFilter,
-    AnalyticsSegmentUnit, CliError, Command,
+    AnalyticsSegmentUnit, CliEnvironment, CliError, Command,
 };
 
 use super::{Grammar, ScopeFlags, normalize_property_key};
@@ -16,7 +16,7 @@ pub(super) const ANALYTICS_COMPARE_NEXT_STEP: &str = "use logbrew analytics comp
 const GRAMMAR: Grammar = Grammar::new("analytics compare", ANALYTICS_COMPARE_NEXT_STEP);
 
 /// Parses one exact target and two through four named context segments.
-pub(super) fn parse_compare(args: &[String]) -> Result<Command, CliError> {
+pub(super) fn parse_compare(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let mut parsed = ParsedCompareFlags::default();
     let mut seen = Vec::new();
     let mut index = 0;
@@ -93,7 +93,7 @@ pub(super) fn parse_compare(args: &[String]) -> Result<Command, CliError> {
     }
 
     Ok(Command::AnalyticsCompare {
-        options: parsed.finish()?,
+        options: parsed.finish(env)?,
         json: parsed.scope.json,
     })
 }
@@ -122,10 +122,10 @@ struct ParsedCompareFlags {
 
 impl ParsedCompareFlags {
     /// Requires and normalizes every public comparison field.
-    fn finish(&self) -> Result<AnalyticsSegmentComparisonOptions, CliError> {
+    fn finish(&self, env: &CliEnvironment) -> Result<AnalyticsSegmentComparisonOptions, CliError> {
         let scope = self
             .scope
-            .finish(GRAMMAR, "invalid analytics comparison value")?;
+            .finish(GRAMMAR, "invalid analytics comparison value", env)?;
         let interval = normalize_interval(self.interval.as_deref())?;
         let analysis_unit = normalize_unit(self.analysis_unit.as_deref())?;
         let target_kind = GRAMMAR.normalize_event_kind(
@@ -391,36 +391,39 @@ mod tests {
 
     #[test]
     fn parses_ordered_segments_and_keyed_filters() -> Result<(), Box<dyn std::error::Error>> {
-        let command = parse_compare(&args(&[
-            "--project-id",
-            "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA",
-            "--since=7d",
-            "--target-kind",
-            "interaction",
-            "--target-event",
-            "checkout_completed",
-            "--segment",
-            "old=Old release",
-            "--segment",
-            "new=New release",
-            "--segment-release",
-            "old=1.0.0",
-            "--segment-release",
-            "new=1.1.0",
-            "--segment-env",
-            "old=production",
-            "--segment-env",
-            "new=production",
-            "--segment-property",
-            "old:tag.plan=legacy",
-            "--segment-property",
-            "new:tag.plan=pro",
-            "--segment-property",
-            "new:resource.framework.name=React",
-            "--unit",
-            "identified-user",
-            "--json",
-        ]))?;
+        let command = parse_compare(
+            &args(&[
+                "--project-id",
+                "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA",
+                "--since=7d",
+                "--target-kind",
+                "interaction",
+                "--target-event",
+                "checkout_completed",
+                "--segment",
+                "old=Old release",
+                "--segment",
+                "new=New release",
+                "--segment-release",
+                "old=1.0.0",
+                "--segment-release",
+                "new=1.1.0",
+                "--segment-env",
+                "old=production",
+                "--segment-env",
+                "new=production",
+                "--segment-property",
+                "old:tag.plan=legacy",
+                "--segment-property",
+                "new:tag.plan=pro",
+                "--segment-property",
+                "new:resource.framework.name=React",
+                "--unit",
+                "identified-user",
+                "--json",
+            ]),
+            &CliEnvironment::empty(),
+        )?;
 
         let Command::AnalyticsCompare { options, json } = command else {
             return Err("wrong command".into());
@@ -457,11 +460,12 @@ mod tests {
             "new=New",
         ];
 
+        let empty = CliEnvironment::empty();
         let mut duplicate_key = base.to_vec();
         duplicate_key[11] = "old=New";
-        assert!(parse_compare(&args(&duplicate_key)).is_err());
+        assert!(parse_compare(&args(&duplicate_key), &empty).is_err());
 
-        assert!(parse_compare(&args(&base)).is_err());
+        assert!(parse_compare(&args(&base), &empty).is_err());
 
         let mut duplicate_assignment = base.to_vec();
         duplicate_assignment.extend([
@@ -472,11 +476,11 @@ mod tests {
             "--segment-release",
             "new=1.1",
         ]);
-        assert!(parse_compare(&args(&duplicate_assignment)).is_err());
+        assert!(parse_compare(&args(&duplicate_assignment), &empty).is_err());
 
         let mut unsafe_target = base.to_vec();
         unsafe_target[7] = "checkout completed";
-        assert!(parse_compare(&args(&unsafe_target)).is_err());
+        assert!(parse_compare(&args(&unsafe_target), &empty).is_err());
     }
 
     #[test]
@@ -499,7 +503,8 @@ mod tests {
             "--segment-property",
             "pro:tag.plan=pro",
         ];
-        assert!(parse_compare(&args(&base)).is_ok());
+        let empty = CliEnvironment::empty();
+        assert!(parse_compare(&args(&base), &empty).is_ok());
 
         for invalid in [
             "free:tag.user_id=subject-1",
@@ -509,7 +514,7 @@ mod tests {
         ] {
             let mut values = base.to_vec();
             values.extend(["--segment-property", invalid]);
-            assert!(parse_compare(&args(&values)).is_err());
+            assert!(parse_compare(&args(&values), &empty).is_err());
         }
 
         let mut too_many = base.to_vec();
@@ -523,6 +528,6 @@ mod tests {
             "--segment-property",
             "free:tag.locale=en",
         ]);
-        assert!(parse_compare(&args(&too_many)).is_err());
+        assert!(parse_compare(&args(&too_many), &empty).is_err());
     }
 }

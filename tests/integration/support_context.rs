@@ -574,6 +574,8 @@ async_test!(support_context_transport_errors_are_fixed_and_value_safe -> TestRes
         token: Some(String::from("test-token")),
         home: Some(std::env::temp_dir().join("logbrew-support-context-transport")),
         cwd: None,
+        project_id: None,
+        project: None,
     };
     let mut output = Vec::new();
     let error = execute_command(&command, &env, &mut output)

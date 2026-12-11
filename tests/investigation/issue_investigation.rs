@@ -764,6 +764,8 @@ async_test!(unsafe_origin_fails_before_network_use_without_reflection -> Result<
         token: Some(String::from("test-token")),
         home: None,
         cwd: None,
+        project_id: None,
+        project: None,
     };
     let error = failed_command(&command, &env).await?;
     let text = runtime_error_text(&error)?;

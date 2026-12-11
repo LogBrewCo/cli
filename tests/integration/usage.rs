@@ -302,6 +302,8 @@ async_test!(usage_rejects_non_root_api_origins_before_io -> TestResult, {
         token: Some(String::from("account-token")),
         home: None,
         cwd: None,
+        project_id: None,
+        project: None,
     };
 
     let command = parse_command(["logbrew", "usage", "--json"])?;

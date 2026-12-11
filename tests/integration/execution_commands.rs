@@ -187,6 +187,8 @@ async_test!(watch_json_refreshes_local_auth_before_requesting_a_ticket -> TestRe
         token: None,
         home: Some(home),
         cwd: None,
+        project_id: None,
+        project: None,
     };
     let mut output = Vec::new();
 
@@ -631,5 +633,7 @@ fn test_env(base_url: impl Into<String>, token: Option<&str>, name: &str) -> Cli
         token: token.map(str::to_owned),
         home: Some(std::env::temp_dir().join(format!("logbrew-{name}-test"))),
         cwd: None,
+        project_id: None,
+        project: None,
     }
 }

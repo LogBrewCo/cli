@@ -1416,6 +1416,8 @@ fn environment(server: &MockServer, dir: &std::path::Path) -> CliEnvironment {
         token: Some(ACCOUNT.to_owned()),
         home: dir.parent().map(|parent| parent.join("no-home")),
         cwd: Some(dir.to_path_buf()),
+        project_id: None,
+        project: None,
     }
 }
 

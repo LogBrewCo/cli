@@ -1,7 +1,9 @@
 //! Closed product-analytics lifecycle command grammar.
 
 use super::{Grammar, ScopeFlags, retention_event_kind};
-use crate::{AnalyticsLifecycleInterval, AnalyticsLifecycleOptions, CliError, Command};
+use crate::{
+    AnalyticsLifecycleInterval, AnalyticsLifecycleOptions, CliEnvironment, CliError, Command,
+};
 
 /// Exact recovery text shared by every malformed lifecycle invocation.
 pub(super) const ANALYTICS_LIFECYCLE_NEXT_STEP: &str = "use logbrew analytics lifecycle --project <project_id> --since <24h|RFC3339> --event-kind <page-view|screen-view|interaction> --event <name> with optional --until, --service, --release, --environment, --interval hour|day|week|thirty-day, --history-periods 2-31, and --json";
@@ -10,7 +12,7 @@ pub(super) const ANALYTICS_LIFECYCLE_NEXT_STEP: &str = "use logbrew analytics li
 const GRAMMAR: Grammar = Grammar::new("analytics lifecycle", ANALYTICS_LIFECYCLE_NEXT_STEP);
 
 /// Parses one exact event selector and bounded lifecycle controls.
-pub(super) fn parse_lifecycle(args: &[String]) -> Result<Command, CliError> {
+pub(super) fn parse_lifecycle(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let mut parsed = ParsedLifecycleFlags::default();
     let mut seen = Vec::new();
     let mut index = 0;
@@ -62,7 +64,7 @@ pub(super) fn parse_lifecycle(args: &[String]) -> Result<Command, CliError> {
     }
 
     Ok(Command::AnalyticsLifecycle {
-        options: parsed.finish()?,
+        options: parsed.finish(env)?,
         json: parsed.scope.json,
     })
 }
@@ -86,10 +88,10 @@ struct ParsedLifecycleFlags {
 
 impl ParsedLifecycleFlags {
     /// Requires and normalizes every public request field.
-    fn finish(&self) -> Result<AnalyticsLifecycleOptions, CliError> {
+    fn finish(&self, env: &CliEnvironment) -> Result<AnalyticsLifecycleOptions, CliError> {
         let scope = self
             .scope
-            .finish(GRAMMAR, "invalid analytics lifecycle value")?;
+            .finish(GRAMMAR, "invalid analytics lifecycle value", env)?;
         let parsed_kind = GRAMMAR.normalize_event_kind(
             required(self.event_kind.as_deref(), "event-kind")?,
             "invalid lifecycle event kind",
@@ -169,18 +171,21 @@ mod tests {
     #[test]
     fn parses_aliases_and_server_defaults_into_one_stable_request()
     -> Result<(), Box<dyn std::error::Error>> {
-        let command = parse_lifecycle(&args(&[
-            "--project-id",
-            "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
-            "--since=24h",
-            "--event-kind",
-            "page",
-            "--event-name",
-            "/pricing",
-            "--env",
-            "production",
-            "--json",
-        ]))?;
+        let command = parse_lifecycle(
+            &args(&[
+                "--project-id",
+                "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
+                "--since=24h",
+                "--event-kind",
+                "page",
+                "--event-name",
+                "/pricing",
+                "--env",
+                "production",
+                "--json",
+            ]),
+            &CliEnvironment::empty(),
+        )?;
 
         let Command::AnalyticsLifecycle { options, json } = command else {
             return Err("wrong command".into());
@@ -208,16 +213,17 @@ mod tests {
             "--event",
             "checkout_completed",
         ];
-        assert!(parse_lifecycle(&args(&base[..6])).is_err());
+        let empty = CliEnvironment::empty();
+        assert!(parse_lifecycle(&args(&base[..6]), &empty).is_err());
 
         let mut unsafe_event = base.to_vec();
         unsafe_event[7] = "checkout completed";
-        assert!(parse_lifecycle(&args(&unsafe_event)).is_err());
+        assert!(parse_lifecycle(&args(&unsafe_event), &empty).is_err());
 
         let mut duplicate = base.to_vec();
         duplicate.extend(["--project-id", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"]);
         assert!(matches!(
-            parse_lifecycle(&args(&duplicate)),
+            parse_lifecycle(&args(&duplicate), &empty),
             Err(CliError::DuplicateFlag {
                 flag: "--project",
                 ..
@@ -226,6 +232,6 @@ mod tests {
 
         let mut too_much_history = base.to_vec();
         too_much_history.extend(["--interval", "week", "--history-periods", "9"]);
-        assert!(parse_lifecycle(&args(&too_much_history)).is_err());
+        assert!(parse_lifecycle(&args(&too_much_history), &empty).is_err());
     }
 }

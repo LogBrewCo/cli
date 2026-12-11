@@ -1,7 +1,10 @@
 //! Closed product-analytics funnel command grammar.
 
 use super::{Grammar, ScopeFlags};
-use crate::{AnalyticsFunnelOptions, AnalyticsFunnelStep, AnalyticsFunnelUnit, CliError, Command};
+use crate::{
+    AnalyticsFunnelOptions, AnalyticsFunnelStep, AnalyticsFunnelUnit, CliEnvironment, CliError,
+    Command,
+};
 
 /// Exact recovery text shared by every malformed funnel invocation.
 pub(super) const ANALYTICS_FUNNEL_NEXT_STEP: &str = "use logbrew analytics funnel --project <project_id> --since <24h|RFC3339> --step <page-view|screen-view|interaction> <name> --step <kind> <name> with two through eight ordered --step values and optional --until, --service, --release, --environment, --unit session|identified-user, --conversion-window <seconds|1h|1d>, --breakdown <property-key>, and --json";
@@ -10,7 +13,7 @@ pub(super) const ANALYTICS_FUNNEL_NEXT_STEP: &str = "use logbrew analytics funne
 const GRAMMAR: Grammar = Grammar::new("analytics funnel", ANALYTICS_FUNNEL_NEXT_STEP);
 
 /// Parses two through eight exact ordered event selectors and bounded funnel controls.
-pub(super) fn parse_funnel(args: &[String]) -> Result<Command, CliError> {
+pub(super) fn parse_funnel(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let mut parsed = ParsedFunnelFlags::default();
     let mut seen = Vec::new();
     let mut index = 0;
@@ -66,7 +69,7 @@ pub(super) fn parse_funnel(args: &[String]) -> Result<Command, CliError> {
     }
 
     Ok(Command::AnalyticsFunnel {
-        options: parsed.finish()?,
+        options: parsed.finish(env)?,
         json: parsed.scope.json,
     })
 }
@@ -90,10 +93,10 @@ struct ParsedFunnelFlags {
 
 impl ParsedFunnelFlags {
     /// Requires and normalizes every public request field.
-    fn finish(&self) -> Result<AnalyticsFunnelOptions, CliError> {
+    fn finish(&self, env: &CliEnvironment) -> Result<AnalyticsFunnelOptions, CliError> {
         let scope = self
             .scope
-            .finish(GRAMMAR, "invalid analytics funnel value")?;
+            .finish(GRAMMAR, "invalid analytics funnel value", env)?;
         let analysis_unit = normalize_unit(self.analysis_unit.as_deref())?;
         let conversion_window_seconds = self
             .conversion_window
@@ -202,23 +205,26 @@ mod tests {
     #[test]
     fn parses_repeated_steps_aliases_and_human_duration() -> Result<(), Box<dyn std::error::Error>>
     {
-        let command = parse_funnel(&args(&[
-            "--project-id",
-            "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
-            "--since=24h",
-            "--step=page",
-            "/pricing",
-            "--step",
-            "interaction",
-            "signup_completed",
-            "--analysis-unit",
-            "identified_user",
-            "--conversion-window",
-            "2h",
-            "--env",
-            "production",
-            "--json",
-        ]))?;
+        let command = parse_funnel(
+            &args(&[
+                "--project-id",
+                "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
+                "--since=24h",
+                "--step=page",
+                "/pricing",
+                "--step",
+                "interaction",
+                "signup_completed",
+                "--analysis-unit",
+                "identified_user",
+                "--conversion-window",
+                "2h",
+                "--env",
+                "production",
+                "--json",
+            ]),
+            &CliEnvironment::empty(),
+        )?;
 
         let Command::AnalyticsFunnel { options, json } = command else {
             return Err("wrong command".into());
@@ -249,16 +255,17 @@ mod tests {
             "interaction",
             "signup_completed",
         ];
-        assert!(parse_funnel(&args(&base[..7])).is_err());
+        let empty = CliEnvironment::empty();
+        assert!(parse_funnel(&args(&base[..7]), &empty).is_err());
 
         let mut unsafe_event = base.to_vec();
         unsafe_event[9] = "signup completed";
-        assert!(parse_funnel(&args(&unsafe_event)).is_err());
+        assert!(parse_funnel(&args(&unsafe_event), &empty).is_err());
 
         let mut duplicate = base.to_vec();
         duplicate.extend(["--project-id", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"]);
         assert!(matches!(
-            parse_funnel(&args(&duplicate)),
+            parse_funnel(&args(&duplicate), &empty),
             Err(CliError::DuplicateFlag {
                 flag: "--project",
                 ..
@@ -267,6 +274,6 @@ mod tests {
 
         let mut too_long = base.to_vec();
         too_long.extend(["--conversion-window", "32d"]);
-        assert!(parse_funnel(&args(&too_long)).is_err());
+        assert!(parse_funnel(&args(&too_long), &empty).is_err());
     }
 }

@@ -23,6 +23,7 @@ pub mod auth;
 #[doc(hidden)]
 pub mod auth_namespace;
 mod billing;
+mod default_project;
 mod deployment;
 #[doc(hidden)]
 pub mod doctor;
@@ -76,7 +77,7 @@ pub use error::{
     CliError, RuntimeError, write_cli_error, write_native_debug_runtime_error, write_runtime_error,
 };
 pub use issue_triage::{IssueArchiveCondition, IssueBulkOptions};
-pub use parser::parse_command;
+pub use parser::{parse_command, parse_command_with_env};
 use project_manage::execute_filters;
 use render::write_api_success;
 use setup::write_setup_plan;
@@ -93,7 +94,8 @@ pub async fn run_process() -> std::process::ExitCode {
             .get(1..)
             .and_then(|args| args.iter().find(|arg| arg.as_str() != "--json"))
             .is_some_and(|command| command == "debug-artifacts");
-    let command = match parse_command(args) {
+    let env = CliEnvironment::from_process();
+    let command = match parse_command_with_env(args, &env) {
         Ok(command) => command,
         Err(error) => {
             let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
@@ -106,7 +108,6 @@ pub async fn run_process() -> std::process::ExitCode {
         }
     };
 
-    let env = CliEnvironment::from_process();
     let mut stdout = std::io::stdout();
     let interactive = std::io::IsTerminal::is_terminal(&std::io::stdin())
         && std::io::IsTerminal::is_terminal(&stdout);
@@ -1808,6 +1809,10 @@ pub struct CliEnvironment {
     pub home: Option<std::path::PathBuf>,
     /// Optional current working directory.
     pub cwd: Option<std::path::PathBuf>,
+    /// Optional default project ID from `LOGBREW_PROJECT_ID`.
+    pub project_id: Option<String>,
+    /// Optional default project ID alias from `LOGBREW_PROJECT`.
+    pub project: Option<String>,
 }
 
 impl CliEnvironment {
@@ -1820,6 +1825,21 @@ impl CliEnvironment {
             token: std::env::var("LOGBREW_TOKEN").ok(),
             home: std::env::var_os("HOME").map(std::path::PathBuf::from),
             cwd: std::env::current_dir().ok(),
+            project_id: std::env::var(default_project::ENV_PROJECT_ID).ok(),
+            project: std::env::var(default_project::ENV_PROJECT).ok(),
+        }
+    }
+
+    /// Returns an empty environment with no credentials, working directory, or default project.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self {
+            base_url: String::new(),
+            token: None,
+            home: None,
+            cwd: None,
+            project_id: None,
+            project: None,
         }
     }
 }

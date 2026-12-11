@@ -10,6 +10,7 @@ mod analytics_properties;
 mod analytics_retention;
 mod billing;
 mod confidentiality;
+mod default_project;
 mod deployment;
 mod device_login;
 mod execution_commands;

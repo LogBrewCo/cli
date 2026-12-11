@@ -31,8 +31,8 @@ use watch::parse_watch;
 use crate::flags::{FlagScope, normalize_status, parse_flags};
 use crate::ids::{is_pasted_detail_id, is_trace_id, is_uuid};
 use crate::{
-    BillingTier, CliError, Command, HelpTopic, ISSUE_STATUS_ARGUMENT_NEXT_STEP, SetTarget,
-    auth_namespace,
+    BillingTier, CliEnvironment, CliError, Command, HelpTopic, ISSUE_STATUS_ARGUMENT_NEXT_STEP,
+    ReadTarget, SetTarget, auth_namespace, issue_ownership, issue_triage,
 };
 use explain::{parse_explain, parse_investigate};
 use native_debug::parse_native_debug_artifacts;
@@ -60,15 +60,70 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
+    parse_command_with_env(args, &CliEnvironment::empty())
+}
+
+/// Parses command-line arguments and resolves the default project from `env`
+/// when a project-scoped command omits `--project`.
+///
+/// # Errors
+/// Returns [`CliError`] if the command grammar is invalid or if the resolved
+/// default project value is malformed or conflicting.
+pub fn parse_command_with_env<I, S>(args: I, env: &CliEnvironment) -> Result<Command, CliError>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
     let values = args
         .into_iter()
         .map(|arg| arg.as_ref().to_owned())
         .collect::<Vec<_>>();
-    parse_values(values.as_slice())
+    let command = parse_values(values.as_slice(), env)?;
+    apply_default_project_to_read(command, env)
+}
+
+/// Applies the resolved default project to read commands that accept optional `--project`,
+/// while preserving explicit flags and read-key single-project scope.
+fn apply_default_project_to_read(
+    command: Command,
+    env: &CliEnvironment,
+) -> Result<Command, CliError> {
+    let Command::Read {
+        target,
+        mut options,
+        json,
+    } = command
+    else {
+        return Ok(command);
+    };
+    let supports_default_project = matches!(
+        target,
+        ReadTarget::Logs
+            | ReadTarget::Issues
+            | ReadTarget::Actions
+            | ReadTarget::Releases
+            | ReadTarget::Metrics
+            | ReadTarget::Traces
+            | ReadTarget::Trace(_)
+    );
+    if supports_default_project
+        && options.project.is_none()
+        && !env
+            .token
+            .as_deref()
+            .is_some_and(crate::auth::token_is_project_read_key)
+    {
+        options.project = crate::default_project::resolve(env)?;
+    }
+    Ok(Command::Read {
+        target,
+        options,
+        json,
+    })
 }
 
 /// Parses a collected argument slice.
-fn parse_values(values: &[String]) -> Result<Command, CliError> {
+fn parse_values(values: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let args = values.get(1..).ok_or(CliError::UnknownCommand)?;
     let Some((head, tail)) = args.split_first() else {
         return Ok(Command::Help {
@@ -82,7 +137,7 @@ fn parse_values(values: &[String]) -> Result<Command, CliError> {
         return Ok(help_command(HelpTopic::Root, tail));
     }
     if head == "--json" {
-        return parse_global_json(values, tail);
+        return parse_global_json(values, tail, env);
     }
     if is_version_flag(head) {
         return parse_version(tail);
@@ -112,7 +167,7 @@ fn parse_values(values: &[String]) -> Result<Command, CliError> {
         alias if is_setup_alias(alias) => parse_setup(tail),
         "status" | "health" | "ping" => parse_status(tail),
         "whoami" | "me" => parse_whoami(tail),
-        "doctor" => parse_doctor(tail),
+        "doctor" => parse_doctor(tail, env),
         "version" => parse_version(tail),
         "account" if tail.first().is_some_and(|arg| arg == "usage") => parse_usage(&tail[1..]),
         alias if auth_namespace::is_namespace(alias) => auth_namespace::parse(tail),
@@ -123,8 +178,8 @@ fn parse_values(values: &[String]) -> Result<Command, CliError> {
         "usage" | "local" | "mcp" | "billing" | "operations" => parse_service_command(head, tail),
         "support" => parse_support(tail),
         "investigate" => parse_investigate(tail),
-        "debug-artifacts" => parse_native_debug_artifacts(tail),
-        "analytics" => parse_analytics(tail),
+        "debug-artifacts" => parse_native_debug_artifacts(tail, env),
+        "analytics" => parse_analytics(tail, env),
         alias if is_direct_filter_help_alias(alias) => parse_help_alias(HelpTopic::Read, tail),
         "read" => parse_read(tail),
         alias if is_read_verb(alias) => parse_read_verb(alias, tail),
@@ -149,12 +204,10 @@ fn parse_values(values: &[String]) -> Result<Command, CliError> {
             parse_read_resource("trace", tail)
         }
         "traces" | "spans" => parse_read_resource("traces", tail),
-        "issues" if is_issue_triage_action(tail) => crate::issue_triage::parse(tail),
-        "issues" if crate::issue_ownership::is_command(tail) => crate::issue_ownership::parse(tail),
-        "inbox" => crate::issue_ownership::parse_inbox(tail),
-        "logs" if crate::issue_ownership::is_log_rule(tail) => {
-            crate::issue_ownership::parse_log_rule(tail)
-        }
+        "issues" if is_issue_triage_action(tail) => issue_triage::parse_with_env(tail, env),
+        "issues" if issue_ownership::is_command(tail) => issue_ownership::parse_with_env(tail, env),
+        "inbox" => issue_ownership::parse_inbox(tail),
+        "logs" if issue_ownership::is_log_rule(tail) => issue_ownership::parse_log_rule(tail),
         "logs" | "issues" | "errors" | "error" | "exceptions" | "exception" | "actions"
         | "events" | "event" | "action" | "releases" | "metrics" | "metric" | "trace" | "issue" => {
             parse_read_resource(head, tail)
@@ -162,8 +215,8 @@ fn parse_values(values: &[String]) -> Result<Command, CliError> {
         "span" if has_position_candidate(tail) => parse_read_resource("trace", tail),
         "resolve" | "close" | "ignore" | "reopen" => parse_issue_status_shortcut(head, tail),
         alias if is_watch_command_alias(alias) => parse_watch(tail),
-        "explain" => parse_explain(tail),
-        "deploy" => crate::deployment::parse(tail),
+        "explain" => parse_explain(tail, env),
+        "deploy" => crate::deployment::parse_with_env(tail, env),
         "set" => parse_set(tail),
         id if is_pasted_detail_id(id) => parse_pasted_detail_id(id, tail),
         _ => Err(unknown_command(head)),
@@ -181,7 +234,11 @@ fn is_canonical_lower_uuid(value: &str) -> bool {
 }
 
 /// Parses a leading global `--json` flag.
-fn parse_global_json(values: &[String], tail: &[String]) -> Result<Command, CliError> {
+fn parse_global_json(
+    values: &[String],
+    tail: &[String],
+    env: &CliEnvironment,
+) -> Result<Command, CliError> {
     if global_json_tail_has_duplicate(tail) {
         return Err(CliError::DuplicateFlag {
             flag: "--json",
@@ -201,7 +258,7 @@ fn parse_global_json(values: &[String], tail: &[String]) -> Result<Command, CliE
     }
     normalized.extend(tail.iter().cloned());
     normalized.push(String::from("--json"));
-    parse_values(normalized.as_slice())
+    parse_values(normalized.as_slice(), env)
 }
 
 /// Returns whether a global JSON command also contains a JSON mode flag.
@@ -608,9 +665,13 @@ fn parse_usage(args: &[String]) -> Result<Command, CliError> {
 }
 
 /// Parses bare status-compatible doctor or one strict project-scoped diagnostic.
-fn parse_doctor(args: &[String]) -> Result<Command, CliError> {
+fn parse_doctor(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     if args.iter().all(|arg| arg == "--json") {
-        return parse_status(args);
+        let json = parse_flags(args, FlagScope::Status)?.is_json();
+        return Ok(crate::default_project::resolve(env)?.map_or(
+            Command::Status { json },
+            |project_id| Command::Doctor { project_id, json },
+        ));
     }
 
     let mut project_id = None;

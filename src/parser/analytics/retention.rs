@@ -3,7 +3,7 @@
 use super::{Grammar, ScopeFlags, retention_event_kind};
 use crate::{
     AnalyticsRetentionCohortMode, AnalyticsRetentionInterval, AnalyticsRetentionMode,
-    AnalyticsRetentionOptions, CliError, Command,
+    AnalyticsRetentionOptions, CliEnvironment, CliError, Command,
 };
 
 /// Exact recovery text shared by every malformed retention invocation.
@@ -13,7 +13,7 @@ pub(super) const ANALYTICS_RETENTION_NEXT_STEP: &str = "use logbrew analytics re
 const GRAMMAR: Grammar = Grammar::new("analytics retention", ANALYTICS_RETENTION_NEXT_STEP);
 
 /// Parses the exact retention selectors and bounded query controls.
-pub(super) fn parse_retention(args: &[String]) -> Result<Command, CliError> {
+pub(super) fn parse_retention(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let mut parsed = ParsedRetentionFlags::default();
     let mut seen = Vec::new();
     let mut index = 0;
@@ -85,7 +85,7 @@ pub(super) fn parse_retention(args: &[String]) -> Result<Command, CliError> {
     }
 
     Ok(Command::AnalyticsRetention {
-        options: parsed.finish()?,
+        options: parsed.finish(env)?,
         json: parsed.scope.json,
     })
 }
@@ -113,10 +113,10 @@ struct ParsedRetentionFlags {
 
 impl ParsedRetentionFlags {
     /// Requires and normalizes every public request field.
-    fn finish(&self) -> Result<AnalyticsRetentionOptions, CliError> {
+    fn finish(&self, env: &CliEnvironment) -> Result<AnalyticsRetentionOptions, CliError> {
         let scope = self
             .scope
-            .finish(GRAMMAR, "invalid analytics retention value")?;
+            .finish(GRAMMAR, "invalid analytics retention value", env)?;
         let parsed_start_kind = GRAMMAR.normalize_event_kind(
             required(self.start_kind.as_deref(), "start-kind")?,
             "invalid retention event kind",
@@ -214,22 +214,25 @@ mod tests {
     #[test]
     fn parses_aliases_and_explicit_defaults_into_one_stable_request()
     -> Result<(), Box<dyn std::error::Error>> {
-        let command = parse_retention(&args(&[
-            "--project-id",
-            "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
-            "--since=30d",
-            "--start-kind",
-            "page",
-            "--start-event",
-            "/signup",
-            "--return-kind",
-            "interaction",
-            "--return-event",
-            "dashboard_opened",
-            "--env",
-            "production",
-            "--json",
-        ]))?;
+        let command = parse_retention(
+            &args(&[
+                "--project-id",
+                "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
+                "--since=30d",
+                "--start-kind",
+                "page",
+                "--start-event",
+                "/signup",
+                "--return-kind",
+                "interaction",
+                "--return-event",
+                "dashboard_opened",
+                "--env",
+                "production",
+                "--json",
+            ]),
+            &CliEnvironment::empty(),
+        )?;
 
         let Command::AnalyticsRetention { options, json } = command else {
             return Err("wrong command".into());
@@ -270,16 +273,17 @@ mod tests {
             "--return-event",
             "dashboard_opened",
         ];
-        assert!(parse_retention(&args(&base[..10])).is_err());
+        let empty = CliEnvironment::empty();
+        assert!(parse_retention(&args(&base[..10]), &empty).is_err());
 
         let mut unsafe_event = base.to_vec();
         unsafe_event[11] = "dashboard opened";
-        assert!(parse_retention(&args(&unsafe_event)).is_err());
+        assert!(parse_retention(&args(&unsafe_event), &empty).is_err());
 
         let mut duplicate = base.to_vec();
         duplicate.extend(["--project-id", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"]);
         assert!(matches!(
-            parse_retention(&args(&duplicate)),
+            parse_retention(&args(&duplicate), &empty),
             Err(CliError::DuplicateFlag {
                 flag: "--project",
                 ..
@@ -288,6 +292,6 @@ mod tests {
 
         let mut too_many = base.to_vec();
         too_many.extend(["--interval-count", "32"]);
-        assert!(parse_retention(&args(&too_many)).is_err());
+        assert!(parse_retention(&args(&too_many), &empty).is_err());
     }
 }

@@ -727,6 +727,8 @@ async fn run_project_at(
         token,
         home: Some(home.unwrap_or_else(|| unique_home_from_url(base_url, "env-token"))),
         cwd: None,
+        project_id: None,
+        project: None,
     };
     let mut output = Vec::new();
     execute_command(&command, &env, &mut output).await?;

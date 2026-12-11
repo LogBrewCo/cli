@@ -688,6 +688,8 @@ impl Fixture {
             token: Some(String::from("account-token")),
             home: Some(self.home.clone()),
             cwd: Some(self.root.clone()),
+            project_id: None,
+            project: None,
         }
     }
 

@@ -1,30 +1,33 @@
 //! Grammar for native debug artifact upload and lookup.
 
 use super::{is_canonical_lower_uuid, move_leading_json_to_tail};
-use crate::{CliError, Command};
+use crate::{CliEnvironment, CliError, Command};
 
 /// Parses the closed Apple native debug-artifact grammar.
-pub(super) fn parse_native_debug_artifacts(args: &[String]) -> Result<Command, CliError> {
+pub(super) fn parse_native_debug_artifacts(
+    args: &[String],
+    env: &CliEnvironment,
+) -> Result<Command, CliError> {
     let normalized = move_leading_json_to_tail(args);
     let Some((operation, tail)) = normalized.split_first() else {
         return Err(CliError::InvalidNativeDebugCommand);
     };
     match operation.as_str() {
-        "upload" => parse_native_debug_upload(tail),
-        "lookup" => parse_native_debug_lookup(tail),
+        "upload" => parse_native_debug_upload(tail, env),
+        "lookup" => parse_native_debug_lookup(tail, env),
         _ => Err(CliError::InvalidNativeDebugCommand),
     }
 }
 
 /// Parses one artifact upload and normalizes its public request scope.
-fn parse_native_debug_upload(args: &[String]) -> Result<Command, CliError> {
+fn parse_native_debug_upload(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
     let Some((path, flags)) = args.split_first() else {
         return Err(CliError::InvalidNativeDebugCommand);
     };
     if path.is_empty() || path.chars().any(char::is_control) || path.starts_with('-') {
         return Err(CliError::InvalidNativeDebugCommand);
     }
-    let parsed = parse_native_debug_scope(flags, false)?;
+    let parsed = parse_native_debug_scope(flags, false, env)?;
     Ok(Command::NativeDebugArtifacts {
         target: crate::NativeDebugArtifactsTarget::Upload(crate::NativeDebugUploadOptions {
             path: path.clone(),
@@ -40,8 +43,8 @@ fn parse_native_debug_upload(args: &[String]) -> Result<Command, CliError> {
 }
 
 /// Parses one exact artifact lookup.
-fn parse_native_debug_lookup(args: &[String]) -> Result<Command, CliError> {
-    let parsed = parse_native_debug_scope(args, true)?;
+fn parse_native_debug_lookup(args: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
+    let parsed = parse_native_debug_scope(args, true, env)?;
     let image_uuid = parsed
         .image_uuid
         .and_then(|value| normalize_native_debug_uuid(value.as_str()))
@@ -87,7 +90,11 @@ struct NativeDebugScope {
 }
 
 /// Parses required scope flags without reflecting malformed values.
-fn parse_native_debug_scope(args: &[String], lookup: bool) -> Result<NativeDebugScope, CliError> {
+fn parse_native_debug_scope(
+    args: &[String],
+    lookup: bool,
+    env: &CliEnvironment,
+) -> Result<NativeDebugScope, CliError> {
     let mut project_id = None;
     let mut release = None;
     let mut environment = None;
@@ -131,7 +138,7 @@ fn parse_native_debug_scope(args: &[String], lookup: bool) -> Result<NativeDebug
             continue;
         }
         let destination = match flag.as_str() {
-            "--project" => &mut project_id,
+            "--project" | "--project-id" => &mut project_id,
             "--release" => &mut release,
             "--environment" => &mut environment,
             "--service" => &mut service,
@@ -149,9 +156,6 @@ fn parse_native_debug_scope(args: &[String], lookup: bool) -> Result<NativeDebug
         index += 2;
     }
 
-    let project_id = project_id
-        .filter(|value| is_canonical_lower_uuid(value))
-        .ok_or(CliError::InvalidNativeDebugCommand)?;
     let release = normalize_native_scope(release).ok_or(CliError::InvalidNativeDebugCommand)?;
     let environment =
         normalize_native_scope(environment).ok_or(CliError::InvalidNativeDebugCommand)?;
@@ -162,6 +166,11 @@ fn parse_native_debug_scope(args: &[String], lookup: bool) -> Result<NativeDebug
     if lookup && (!expected_image_uuids.is_empty() || dry_run) {
         return Err(CliError::InvalidNativeDebugCommand);
     }
+    let project_id = match project_id {
+        Some(value) if is_canonical_lower_uuid(value.as_str()) => value,
+        Some(_) => return Err(CliError::InvalidNativeDebugCommand),
+        None => crate::default_project::resolve(env)?.ok_or(CliError::InvalidNativeDebugCommand)?,
+    };
     expected_image_uuids.sort();
     Ok(NativeDebugScope {
         project_id,
