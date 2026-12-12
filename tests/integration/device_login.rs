@@ -4,23 +4,30 @@
 use crate::{Mock, MockServer, Request, ResponseTemplate, TestResult, execute_command};
 use logbrew_cli::{CliEnvironment, RuntimeError, parse_command};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 /// Secret the CLI polls with; it must never reach output.
 const DEVICE_CODE: &str = "device-secret-code";
+
+/// The polling interval that the start response asks for. Each answer skips this wait for a
+/// CLI that runs in the test process. A built binary waits for real.
+const INTERVAL: Duration = Duration::from_secs(1);
 
 /// Mounts the device sign-in start with a 1-second polling interval.
 pub(super) fn mount_start(server: &MockServer, expires_in: u64) {
     let link = format!("{}/device", server.uri());
     Mock::route("POST", "/api/auth/device")
         .respond_with(
-            ResponseTemplate::new(200).set_body_json(&serde_json::json!({
-                "device_code": DEVICE_CODE,
-                "user_code": "BCDF-GHJK",
-                "verification_uri": link,
-                "verification_uri_complete": format!("{link}?user_code=BCDF-GHJK"),
-                "expires_in": expires_in,
-                "interval": 1
-            })),
+            ResponseTemplate::new(200)
+                .set_body_json(&serde_json::json!({
+                    "device_code": DEVICE_CODE,
+                    "user_code": "BCDF-GHJK",
+                    "verification_uri": link,
+                    "verification_uri_complete": format!("{link}?user_code=BCDF-GHJK"),
+                    "expires_in": expires_in,
+                    "interval": INTERVAL.as_secs()
+                }))
+                .skip_wait(INTERVAL),
         )
         .expect(1)
         .mount(server);
@@ -37,6 +44,7 @@ pub(super) fn mount_polls(server: &MockServer, answers: Vec<ResponseTemplate>) {
                 .or_else(|| answers.last())
                 .cloned()
                 .unwrap_or_else(|| ResponseTemplate::new(500))
+                .skip_wait(INTERVAL)
         })
         .mount(server);
 }
@@ -216,6 +224,16 @@ async_test!(device_login_stops_on_denial_expiry_or_a_bad_answer_without_a_sessio
                 .set_body_json(&serde_json::json!({ "access_token": "device-access" })),
             "device sign-in returned an invalid response",
         ),
+        (
+            "not-json",
+            ResponseTemplate::new(400).set_body_string("not json"),
+            "device sign-in could not be completed",
+        ),
+        (
+            "not-an-object",
+            ResponseTemplate::new(200).set_body_string("[]"),
+            "device sign-in could not be completed",
+        ),
     ] {
         let server = MockServer::start().await?;
         mount_start(&server, 60);
@@ -239,25 +257,37 @@ async_test!(device_login_stops_on_denial_expiry_or_a_bad_answer_without_a_sessio
 });
 
 async_test!(device_login_gives_up_when_the_code_expires_or_the_api_stops_answering -> TestResult, {
-    let server = MockServer::start().await?;
-    mount_start(&server, 1);
-    Mock::route("POST", "/api/auth/device/token")
-        .respond_with(tokens())
-        .expect(0)
-        .mount(&server);
-    let home = crate::isolated_home("logbrew-cli-device", "deadline")?;
-    let error = execute_command(&parse_command(["logbrew", "login", "--device"])?, &env(&server, &home), &mut Vec::new())
-        .await
-        .err()
-        .ok_or("an expired code must fail")?;
-    assert!(
-        matches!(error, RuntimeError::Unavailable { message: "the sign-in code expired", .. }),
-        "{error:?}"
-    );
+    // A slow_down answer adds 5 seconds to the 1-second interval, so a 5-second code expires
+    // before the next poll.
+    let slowed = Duration::from_secs(6);
+    for (label, expires_in, answer, polls) in [
+        ("deadline", 1, tokens(), 0),
+        ("slow-down", 5, rejected("slow_down").skip_wait(slowed), 1),
+        ("too-many-requests", 5, ResponseTemplate::new(429).skip_wait(slowed), 1),
+    ] {
+        let server = MockServer::start().await?;
+        mount_start(&server, expires_in);
+        Mock::route("POST", "/api/auth/device/token")
+            .respond_with(answer)
+            .expect(polls)
+            .mount(&server);
+        let home = crate::isolated_home("logbrew-cli-device", label)?;
+        let error = execute_command(&parse_command(["logbrew", "login", "--device"])?, &env(&server, &home), &mut Vec::new())
+            .await
+            .err()
+            .ok_or("an expired code must fail")?;
+        assert!(
+            matches!(error, RuntimeError::Unavailable { message: "the sign-in code expired", .. }),
+            "{label}: {error:?}"
+        );
+    }
 
     let server = MockServer::start().await?;
+    let home = crate::isolated_home("logbrew-cli-device", "unanswered")?;
     mount_start(&server, 60);
-    mount_polls(&server, vec![ResponseTemplate::new(502)]);
+    // A 5xx answer counts as unanswered, whatever its body says.
+    let pending = serde_json::json!({ "error": "authorization_pending" });
+    mount_polls(&server, vec![ResponseTemplate::new(503).set_body_json(&pending)]);
     let error = execute_command(&parse_command(["logbrew", "login", "--device"])?, &env(&server, &home), &mut Vec::new())
         .await
         .err()
