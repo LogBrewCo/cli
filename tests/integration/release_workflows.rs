@@ -80,7 +80,7 @@ fn release_workflows_prebuild_publish_and_recover_safely() -> crate::TestResult 
             "BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}",
             "for asset in target/distrib/*; do",
             "gh attestation verify \"$asset\" --repo \"$GITHUB_REPOSITORY\" --bundle \"$bundle\" --source-digest \"$GITHUB_SHA\"",
-            "mv \"$bundle\" target/distrib/logbrew-cli.intoto.jsonl",
+            "cp \"$bundle\" target/distrib/logbrew-cli.intoto.jsonl",
             "gh release create \"$GITHUB_REF_NAME\"",
         ]
     ));

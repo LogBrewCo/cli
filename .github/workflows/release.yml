@@ -118,7 +118,7 @@ jobs:
           for asset in target/distrib/*; do
             gh attestation verify "$asset" --repo "$GITHUB_REPOSITORY" --bundle "$bundle" --source-digest "$GITHUB_SHA" >/dev/null
           done
-          mv "$bundle" target/distrib/logbrew-cli.intoto.jsonl
+          cp "$bundle" target/distrib/logbrew-cli.intoto.jsonl
       - name: Create GitHub Release
         if: ${{ github.event_name == 'push' }}
         env:
