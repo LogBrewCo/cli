@@ -76,7 +76,7 @@ jobs:
       - name: Install Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.22.3"
+          node-version: "26.15.0"
 
       # npm ci installs the npm release that .github/npm/package-lock.json pins
       # by hash, and later steps run it from that directory.
