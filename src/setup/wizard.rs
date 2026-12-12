@@ -1,7 +1,8 @@
 //! Applies setup: sign-in, project, SDK, ingest key, init code, agent config, and a test event.
 //!
-//! When the CLI is not signed in and the env file already holds a server ingest key and a project
-//! id, setup works with that key alone: no sign-in, and the test event goes through SDK ingest.
+//! When the CLI is not signed in and the process environment, `.env.local`, or `.env` already
+//! holds a server ingest key and a project id, setup works with that key alone: no sign-in, and
+//! the test event goes through SDK ingest.
 
 use super::recipe::{self, Action, FileChange, KEY_VARIABLE};
 use crate::{CliEnvironment, RuntimeError};
@@ -75,6 +76,26 @@ impl<W: Write> Report<'_, W> {
     }
 }
 
+/// Where an existing `LOGBREW_SERVER_API_KEY` came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KeySource {
+    /// Process environment variable `LOGBREW_SERVER_API_KEY`.
+    ProcessEnv,
+    /// An env file inside the project directory (`.env.local` or `.env`).
+    ProjectEnvFile(&'static str),
+    /// An env file in an ancestor directory up to the Git repository root.
+    RepoEnvFile(&'static str),
+}
+
+/// An existing server ingest key and where setup found it.
+#[derive(Debug, Clone)]
+struct ExistingKey {
+    /// Raw ingest key value; never printed or logged.
+    value: String,
+    /// Origin of the key.
+    source: KeySource,
+}
+
 /// The detected project and the env file setup keeps its key in.
 struct Project {
     /// Project directory: the folder holding the manifest.
@@ -89,6 +110,8 @@ struct Project {
     env_file: &'static str,
     /// Current env file text.
     env_text: String,
+    /// Server ingest key already present in `.env.local` or `.env`, if any.
+    repo_key: Option<ExistingKey>,
 }
 
 impl Project {
@@ -102,7 +125,11 @@ impl Project {
             .map(Path::to_path_buf)
             .ok_or_else(no_project)?;
         let integration = recipe::integration(&target.plan).to_owned();
-        let env_file = recipe::env_file(integration.as_str());
+        let repo_key = find_repo_key(env, dir.as_path());
+        let env_file = match repo_key.as_ref().map(|key| key.source) {
+            Some(KeySource::ProjectEnvFile(file)) => file,
+            _ => recipe::env_file(integration.as_str()),
+        };
         let env_text = match recipe::read(dir.as_path(), env_file) {
             Some(text) => text,
             None if std::fs::symlink_metadata(dir.join(env_file)).is_ok() => {
@@ -117,12 +144,8 @@ impl Project {
             integration,
             env_file,
             env_text,
+            repo_key,
         })
-    }
-
-    /// Returns the ingest key already in the env file.
-    fn existing_key(&self) -> Option<String> {
-        env_value(self.env_text.as_str(), KEY_VARIABLE)
     }
 }
 
@@ -167,30 +190,36 @@ pub async fn run_wizard<R: BufRead, W: Write>(
             .unwrap_or("source"),
         project.target.manifest
     ))?;
-    let choice = if let Some(id) = env_key_project(env, options, &project)? {
-        report.step(
-            serde_json::json!({"step": "sign_in", "status": "not_needed"}),
-            &format!("Sign-in: not needed; using the key in {}", project.env_file),
-        )?;
-        ProjectChoice::EnvKey(id)
-    } else {
-        sign_in(env, &mut report).await?;
-        choose_project(env, options, &project, &mut report, input).await?
-    };
-    report.say(&match &choice {
-        ProjectChoice::Existing(_, name) => format!("Project: {name}"),
-        ProjectChoice::New(name) => format!("Project: {name} (new)"),
-        ProjectChoice::EnvKey(id) => format!("Project: {id}"),
-    })?;
+    let authenticated = crate::auth::inspect_auth_snapshot(env)?.authenticated;
+    let existing_key = resolve_existing_key(authenticated, &project);
+    let choice = select_project(
+        env,
+        options,
+        &project,
+        authenticated,
+        existing_key.as_ref(),
+        &mut report,
+        input,
+    )
+    .await?;
     let key_only = matches!(choice, ProjectChoice::EnvKey(_));
-    let plan = plan(env, options, &project, &choice, &mut report, input)?;
+    let plan = plan(
+        env,
+        options,
+        &project,
+        &choice,
+        existing_key.is_some(),
+        &mut report,
+        input,
+    )?;
     if !options.yes && !confirm(&mut report, input, "Apply these changes? [Y/n] ", true)? {
         return report.say("No changes made.");
     }
     for change in &plan.changes {
         drop(safe_path(project.dir.as_path(), change.path.as_str())?);
     }
-    let (project_id, key) = credentials(env, &project, choice, &mut report).await?;
+    let (project_id, key) =
+        credentials(env, &project, choice, existing_key.as_ref(), &mut report).await?;
     let files = write_changes(
         &project,
         &plan,
@@ -204,30 +233,114 @@ pub async fn run_wizard<R: BufRead, W: Write>(
         .unwrap_or_default()
         .replace('_', " ");
     report.step(plan.mcp, &format!("MCP server: {mcp}"))?;
-    if options.extras.sample_data && key_only {
-        report.step(
+    if options.extras.sample_data {
+        report_sample_data(env, project_id.as_str(), key_only, &mut report).await?;
+    }
+    let key_from_process_env = key.is_none()
+        && matches!(
+            existing_key.as_ref().map(|existing| existing.source),
+            Some(KeySource::ProcessEnv)
+        );
+    let send_key = key
+        .or_else(|| existing_key.map(|existing| existing.value))
+        .unwrap_or_default();
+    let arrived = verify_and_report(
+        env,
+        &project,
+        project_id.as_str(),
+        send_key.as_str(),
+        key_only,
+        &mut report,
+    )
+    .await?;
+    finish(
+        &project,
+        &mut report,
+        &files,
+        installed,
+        arrived,
+        key_from_process_env,
+    )
+}
+
+/// Resolves authentication and selects the target project.
+async fn select_project<R: BufRead, W: Write>(
+    env: &CliEnvironment,
+    options: &WizardOptions,
+    project: &Project,
+    authenticated: bool,
+    existing_key: Option<&ExistingKey>,
+    report: &mut Report<'_, W>,
+    input: &mut R,
+) -> Result<ProjectChoice, RuntimeError> {
+    let choice =
+        if let Some(id) = env_key_project(env, options, project, authenticated, existing_key)? {
+            let sign_in_line = match existing_key.map(|key| key.source) {
+                Some(KeySource::ProcessEnv) => {
+                    format!("Sign-in: not needed; using {KEY_VARIABLE} from the environment")
+                }
+                Some(KeySource::ProjectEnvFile(file) | KeySource::RepoEnvFile(file)) => {
+                    format!("Sign-in: not needed; using the key in {file}")
+                }
+                None => format!("Sign-in: not needed; using the key in {}", project.env_file),
+            };
+            report.step(
+                serde_json::json!({"step": "sign_in", "status": "not_needed"}),
+                sign_in_line.as_str(),
+            )?;
+            ProjectChoice::EnvKey(id)
+        } else {
+            sign_in(env, report).await?;
+            choose_project(env, options, project, existing_key.is_some(), report, input).await?
+        };
+    report.say(&match &choice {
+        ProjectChoice::Existing(_, name) => format!("Project: {name}"),
+        ProjectChoice::New(name) => format!("Project: {name} (new)"),
+        ProjectChoice::EnvKey(id) => format!("Project: {id}"),
+    })?;
+    Ok(choice)
+}
+
+/// Loads optional sample data and records the step.
+async fn report_sample_data<W: Write>(
+    env: &CliEnvironment,
+    project_id: &str,
+    key_only: bool,
+    report: &mut Report<'_, W>,
+) -> Result<(), RuntimeError> {
+    if key_only {
+        return report.step(
             serde_json::json!({"step": "sample_data", "status": "needs_sign_in"}),
             "Sample data: needs sign-in; run logbrew login, then rerun setup",
-        )?;
-    } else if options.extras.sample_data {
-        let step = sample_data(env, project_id.as_str()).await?;
-        let counts = &step["counts"];
-        let line = match step["status"].as_str() {
-            Some("loaded") => format!(
-                "Sample data: loaded (issues {}, logs {}, trace spans {}, actions {})",
-                counts["issue_events"], counts["logs"], counts["trace_spans"], counts["actions"]
-            ),
-            Some("skipped") => String::from("Sample data: skipped; the project already has events"),
-            _ => String::from("Sample data: failed to load"),
-        };
-        report.step(step, line.as_str())?;
+        );
     }
+    let step = sample_data(env, project_id).await?;
+    let counts = &step["counts"];
+    let line = match step["status"].as_str() {
+        Some("loaded") => format!(
+            "Sample data: loaded (issues {}, logs {}, trace spans {}, actions {})",
+            counts["issue_events"], counts["logs"], counts["trace_spans"], counts["actions"]
+        ),
+        Some("skipped") => String::from("Sample data: skipped; the project already has events"),
+        _ => String::from("Sample data: failed to load"),
+    };
+    report.step(step, line.as_str())
+}
+
+/// Sends the verification test event and records the result.
+async fn verify_and_report<W: Write>(
+    env: &CliEnvironment,
+    project: &Project,
+    project_id: &str,
+    send_key: &str,
+    key_only: bool,
+    report: &mut Report<'_, W>,
+) -> Result<bool, RuntimeError> {
     report.say("Test event: sending…")?;
-    let send_key = key.or_else(|| project.existing_key()).unwrap_or_default();
     let verified = if key_only {
-        verify_with_key(env, &project, project_id.as_str(), send_key.as_str()).await?
+        verify_with_key(env, project, project_id, send_key).await?
     } else {
-        verify(env, project_id.as_str(), send_key.as_str()).await?
+        verify(env, project_id, send_key).await?
     };
     let arrived = verified.is_some();
     let line = verified.as_ref().map_or_else(
@@ -246,28 +359,26 @@ pub async fn run_wizard<R: BufRead, W: Write>(
         verified.unwrap_or_else(|| serde_json::json!({"step": "verify", "status": "not_arrived"})),
         line.as_str(),
     )?;
-    finish(&project, &mut report, &files, installed, arrived)
+    Ok(arrived)
 }
 
-/// Returns the env file's project id when setup can use the env file's key without an account.
+/// Returns the project id when setup can use an existing ingest key without an account.
 ///
-/// That needs no stored or environment credential, a server ingest key in the env file, and a
-/// project id from `--project` or the env file. An invalid API URL stops setup before it changes
-/// anything, because the test event is the only request this path makes.
+/// That needs no stored or environment CLI token, a server ingest key in process env or repo
+/// `.env.local`/`.env`, and a project id from `--project`, process env, `.env.local`, or `.env`.
+/// An invalid API URL stops setup before it changes anything, because the test event is the only
+/// request this path makes.
 fn env_key_project(
     env: &CliEnvironment,
     options: &WizardOptions,
     project: &Project,
+    authenticated: bool,
+    existing_key: Option<&ExistingKey>,
 ) -> Result<Option<String>, RuntimeError> {
-    if crate::auth::inspect_auth_snapshot(env)?.authenticated || project.existing_key().is_none() {
+    if authenticated || existing_key.is_none() {
         return Ok(None);
     }
-    let id = resolve_project_id(
-        env,
-        options.project_id.as_deref(),
-        project.env_text.as_str(),
-    )?
-    .filter(|id| crate::ids::is_uuid(id));
+    let id = resolve_project_id(env, options.project_id.as_deref(), project)?;
     if id.is_some() && crate::http::normalized_origin(env.base_url.as_str()).is_none() {
         return Err(invalid_api_url());
     }
@@ -301,23 +412,19 @@ async fn sign_in<W: Write>(
     )
 }
 
-/// Picks the project from `--project`, the env file, a prompt, or the directory name.
+/// Picks the project from `--project`, process env, repo env files, a prompt, or the directory name.
 async fn choose_project<R: BufRead, W: Write>(
     env: &CliEnvironment,
     options: &WizardOptions,
     project: &Project,
+    key_present: bool,
     report: &mut Report<'_, W>,
     input: &mut R,
 ) -> Result<ProjectChoice, RuntimeError> {
     let projects = crate::projects::list(env).await?;
-    let key_present = project.existing_key().is_some();
     let existing =
         |(id, name): &(String, String)| ProjectChoice::Existing(id.clone(), name.clone());
-    let known_id = resolve_project_id(
-        env,
-        options.project_id.as_deref(),
-        project.env_text.as_str(),
-    )?;
+    let known_id = resolve_project_id(env, options.project_id.as_deref(), project)?;
     let choice = match known_id {
         Some(id) => projects
             .iter()
@@ -353,6 +460,7 @@ fn plan<R: BufRead, W: Write>(
     options: &WizardOptions,
     project: &Project,
     choice: &ProjectChoice,
+    key_present: bool,
     report: &mut Report<'_, W>,
     input: &mut R,
 ) -> Result<Plan, RuntimeError> {
@@ -361,8 +469,10 @@ fn plan<R: BufRead, W: Write>(
         ProjectChoice::Existing(id, _) | ProjectChoice::EnvKey(id) => id.as_str(),
         ProjectChoice::New(_) => PROJECT_PLACEHOLDER,
     };
+    let needs_key = matches!(choice, ProjectChoice::New(_))
+        || (matches!(choice, ProjectChoice::Existing(_, _)) && !key_present);
     let mut changes = Vec::new();
-    changes.extend(env_change(project, project_id));
+    changes.extend(env_change(project, project_id, needs_key));
     changes.extend(gitignore_change(dir, project.env_file));
     let manifest = project
         .target
@@ -435,6 +545,7 @@ async fn credentials<W: Write>(
     env: &CliEnvironment,
     project: &Project,
     choice: ProjectChoice,
+    existing_key: Option<&ExistingKey>,
     report: &mut Report<'_, W>,
 ) -> Result<(String, Option<String>), RuntimeError> {
     let (id, name, key, created) = match choice {
@@ -451,7 +562,7 @@ async fn credentials<W: Write>(
             let (id, key) = crate::project_create::create_project_for_setup(env, &options).await?;
             (id, Some(name), Some(key), true)
         }
-        ProjectChoice::Existing(id, name) if project.existing_key().is_none() => {
+        ProjectChoice::Existing(id, name) if existing_key.is_none() => {
             let options = crate::ProjectIngestKeyCreateOptions {
                 project_id: id.clone(),
                 label: String::from("logbrew setup"),
@@ -465,6 +576,22 @@ async fn credentials<W: Write>(
         ProjectChoice::Existing(id, name) => (id, Some(name), None, false),
         ProjectChoice::EnvKey(id) => (id, None, None, false),
     };
+    let key_line = if key.is_some() {
+        format!(
+            "Ingest key: created & stored in {} as {KEY_VARIABLE}",
+            project.env_file
+        )
+    } else {
+        match existing_key.map(|existing| existing.source) {
+            Some(KeySource::ProcessEnv) => {
+                format!("Ingest key: kept from environment as {KEY_VARIABLE}")
+            }
+            Some(KeySource::ProjectEnvFile(file) | KeySource::RepoEnvFile(file)) => {
+                format!("Ingest key: kept in {file} as {KEY_VARIABLE}")
+            }
+            None => format!("Ingest key: kept in {} as {KEY_VARIABLE}", project.env_file),
+        }
+    };
     report.step(
         serde_json::json!({
             "step": "project",
@@ -474,15 +601,7 @@ async fn credentials<W: Write>(
             "key_variable": KEY_VARIABLE,
             "key": if key.is_some() { "created" } else { "kept" },
         }),
-        &format!(
-            "Ingest key: {} in {} as {KEY_VARIABLE}",
-            if key.is_some() {
-                "created & stored"
-            } else {
-                "kept"
-            },
-            project.env_file
-        ),
+        key_line.as_str(),
     )?;
     Ok((id, key))
 }
@@ -551,11 +670,18 @@ fn finish<W: Write>(
     files: &[serde_json::Value],
     installed: bool,
     arrived: bool,
+    key_from_process_env: bool,
 ) -> Result<(), RuntimeError> {
     let next = if !installed {
         "fix the install error above, then rerun logbrew setup"
     } else if !arrived {
-        "check the key in the env file, then rerun logbrew setup"
+        if key_from_process_env {
+            "check LOGBREW_SERVER_API_KEY in the environment, then rerun logbrew setup"
+        } else {
+            "check the key in the env file, then rerun logbrew setup"
+        }
+    } else if key_from_process_env {
+        "start your app with LOGBREW_SERVER_API_KEY set; its errors & logs now go to LogBrew"
     } else if recipe::loads_env_file(project.integration.as_str()) {
         "start your app; its errors & logs now go to LogBrew"
     } else {
@@ -688,38 +814,76 @@ fn ask<R: BufRead, W: Write>(
     Ok(line.trim().to_owned())
 }
 
-/// Resolves the setup project UUID from explicit `--project`, process env, or the env file.
+/// Returns directories to scan for repo env files, most specific first.
+fn ordered_search_roots<'a>(
+    env: &'a CliEnvironment,
+    project_dir: &'a Path,
+) -> [Option<&'a Path>; 2] {
+    match env.cwd.as_deref() {
+        Some(cwd) if cwd != project_dir && cwd.starts_with(project_dir) => {
+            [Some(cwd), Some(project_dir)]
+        }
+        Some(cwd) if cwd != project_dir => [Some(project_dir), Some(cwd)],
+        _ => [Some(project_dir), None],
+    }
+}
+
+/// Finds an existing `LOGBREW_SERVER_API_KEY` in `.env.local` or `.env` up to the Git root.
+fn find_repo_key(env: &CliEnvironment, project_dir: &Path) -> Option<ExistingKey> {
+    for root in ordered_search_roots(env, project_dir).into_iter().flatten() {
+        if let Some((found_dir, file, value)) =
+            crate::default_project::find_repo_env_var(root, KEY_VARIABLE)
+        {
+            let source = if found_dir == project_dir {
+                KeySource::ProjectEnvFile(file)
+            } else {
+                KeySource::RepoEnvFile(file)
+            };
+            return Some(ExistingKey { value, source });
+        }
+    }
+    None
+}
+
+/// Resolves an existing server ingest key: process env first when signed out, then repo env files.
+fn resolve_existing_key(authenticated: bool, project: &Project) -> Option<ExistingKey> {
+    if !authenticated && let Ok(value) = std::env::var(KEY_VARIABLE) {
+        let trimmed = value.trim();
+        if !trimmed.is_empty() {
+            return Some(ExistingKey {
+                value: trimmed.to_owned(),
+                source: KeySource::ProcessEnv,
+            });
+        }
+    }
+    project.repo_key.clone()
+}
+
+/// Resolves the setup project UUID from `--project`, process env, or repo `.env.local`/`.env`.
 fn resolve_project_id(
     env: &CliEnvironment,
     explicit: Option<&str>,
-    env_text: &str,
+    project: &Project,
 ) -> Result<Option<String>, RuntimeError> {
     if let Some(id) = explicit {
         return Ok(Some(id.to_owned()));
     }
-    Ok(crate::default_project::resolve_process_env(env)?.or_else(|| env_project_id(env_text)))
-}
-
-/// Reads a valid project UUID from the project env file (`LOGBREW_PROJECT_ID` or `LOGBREW_PROJECT`).
-fn env_project_id(text: &str) -> Option<String> {
-    crate::default_project::resolve_env_text(text)
-        .ok()
+    if let Some(id) = crate::default_project::resolve_process_env(env)? {
+        return Ok(Some(id));
+    }
+    for root in ordered_search_roots(env, project.dir.as_path())
+        .into_iter()
         .flatten()
-}
-
-/// Reads one variable from env-file text, ignoring empty values.
-fn env_value(text: &str, name: &str) -> Option<String> {
-    text.lines().find_map(|line| {
-        let line = line.trim();
-        let line = line.strip_prefix("export ").unwrap_or(line);
-        let (key, value) = line.split_once('=')?;
-        let value = value.trim().trim_matches(['"', '\'']);
-        (key.trim() == name && !value.is_empty()).then(|| value.to_owned())
-    })
+    {
+        if let Some(id) = crate::default_project::resolve_repo_env(root)? {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
 }
 
 /// Appends missing `LogBrew` variables to the env file, never replacing a value.
-fn env_change(project: &Project, project_id: &str) -> Option<FileChange> {
+fn env_change(project: &Project, project_id: &str, needs_key: bool) -> Option<FileChange> {
     let (path, text, service) = (
         project.env_file,
         project.env_text.as_str(),
@@ -731,12 +895,11 @@ fn env_change(project: &Project, project_id: &str) -> Option<FileChange> {
         ("LOGBREW_SERVICE_NAME", service),
         ("LOGBREW_PROJECT_ID", project_id),
     ] {
+        if name == KEY_VARIABLE && !needs_key {
+            continue;
+        }
         let declared = text.lines().any(|line| {
-            let line = line.trim();
-            line.strip_prefix("export ")
-                .unwrap_or(line)
-                .split_once('=')
-                .is_some_and(|(key, _)| key.trim() == name)
+            crate::default_project::parse_env_assignment(line).is_some_and(|(key, _)| key == name)
         });
         if !declared {
             added.extend([name, "=", value, "\n"]);
@@ -1012,7 +1175,9 @@ async fn verify_with_key(
         .await
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(text.as_str()).ok())
-        .is_some_and(|body| status == 200 && body["logs"] == 1 && body["already_accepted"] == 0);
+        .is_some_and(|body| {
+            matches!(status, 200 | 202) && body["logs"] == 1 && body["already_accepted"] == 0
+        });
     Ok(accepted.then(|| {
         serde_json::json!({
             "step": "verify",
