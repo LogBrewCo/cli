@@ -347,7 +347,7 @@ fn writes_api_fallbacks_for_both_renderers() -> TestResult {
 }
 
 #[test]
-fn writes_backend_api_code_and_next_for_agents() -> TestResult {
+fn writes_backend_api_code_and_next_for_both_renderers() -> TestResult {
     let error = RuntimeError::Api {
         status: 422,
         body: String::from(
@@ -364,6 +364,24 @@ fn writes_backend_api_code_and_next_for_agents() -> TestResult {
     assert_eq!(body["api_code"], "validation_failed");
     assert_eq!(body["api_next"], "provide --release <release>");
     assert_eq!(body["next"], "provide --release <release>");
+
+    let mut output = Vec::new();
+    let human_error = RuntimeError::Api {
+        status: 404,
+        body: String::from(
+            r#"{"error":"issue not found","code":"not_found","next":"check the issue id"}"#,
+        ),
+        auth_source: "env",
+        auth_label: "logged in (env token)",
+    };
+
+    write_runtime_error(&human_error, false, &mut output)?;
+
+    let text = String::from_utf8(output)?;
+    assert_eq!(
+        text,
+        "api returned status 404: {\"error\":\"issue not found\",\"code\":\"not_found\",\"next\":\"check the issue id\"}\nCode: not_found\nAuth: logged in (env token)\nNext: check the issue id\n",
+    );
     Ok(())
 }
 
@@ -406,28 +424,6 @@ fn api_errors_keep_only_well_formed_backend_recovery_actions() -> TestResult {
             "{action}"
         );
     }
-    Ok(())
-}
-
-#[test]
-fn writes_backend_api_code_and_next_for_humans() -> TestResult {
-    let mut output = Vec::new();
-    let error = RuntimeError::Api {
-        status: 404,
-        body: String::from(
-            r#"{"error":"issue not found","code":"not_found","next":"check the issue id"}"#,
-        ),
-        auth_source: "env",
-        auth_label: "logged in (env token)",
-    };
-
-    write_runtime_error(&error, false, &mut output)?;
-
-    let text = String::from_utf8(output)?;
-    assert_eq!(
-        text,
-        "api returned status 404: {\"error\":\"issue not found\",\"code\":\"not_found\",\"next\":\"check the issue id\"}\nCode: not_found\nAuth: logged in (env token)\nNext: check the issue id\n",
-    );
     Ok(())
 }
 

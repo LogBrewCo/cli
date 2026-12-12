@@ -851,14 +851,23 @@ fn parses_issue_status_shortcuts_as_mutations() -> TestResult {
         (&["logbrew", "issue_123", "closed", "--json"], "resolved"),
         (&["logbrew", "issue_123", "ignored", "--json"], "ignored"),
         (&["logbrew", "issue_123", "open", "--json"], "unresolved"),
+        (&["logbrew", "resolved", "issue_123", "--json"], "resolved"),
+        (&["logbrew", "closed", "--json", "issue_123"], "resolved"),
+        (&["logbrew", "ignored", "issue-123", "--json"], "ignored"),
+        (&["logbrew", "open", "issue_123", "--json"], "unresolved"),
     ] {
         let command = parse_command(args.iter().copied())?;
+        let expected_id = if args.contains(&"issue-123") {
+            "issue-123"
+        } else {
+            "issue_123"
+        };
 
         assert_eq!(
             command,
             Command::Set {
                 target: SetTarget::IssueStatus {
-                    id: "issue_123".to_owned(),
+                    id: expected_id.to_owned(),
                     status: expected_status.to_owned(),
                 },
                 json: true,
@@ -866,7 +875,7 @@ fn parses_issue_status_shortcuts_as_mutations() -> TestResult {
         );
         assert_eq!(
             command.http_path().ok_or("status shortcut has endpoint")?,
-            "/api/telemetry/issues/issue_123?response_version=4"
+            format!("/api/telemetry/issues/{expected_id}?response_version=4")
         );
         assert_eq!(
             command.request_body().ok_or("status shortcut has body")?,

@@ -62,22 +62,82 @@ fn parses_examples_help_for_first_run_discovery() {
 }
 
 #[test]
-fn parses_global_json_before_commands_for_agents() {
-    assert_command(
-        &["logbrew", "--json", "status"],
-        Command::Status { json: true },
-    );
-    assert_command(
-        &["logbrew", "--json", "logs", "--release", "checkout@1"],
-        read_command(
-            ReadTarget::Logs,
-            ReadOptions {
-                release: Some("checkout@1".to_owned()),
-                ..ReadOptions::default()
-            },
-            true,
+fn parses_json_flag_at_any_position() {
+    let issue_resolved = Command::Set {
+        target: SetTarget::IssueStatus {
+            id: "issue-123".to_owned(),
+            status: "resolved".to_owned(),
+        },
+        json: true,
+    };
+    for (args, expected) in [
+        (
+            &["logbrew", "--json", "status"][..],
+            Command::Status { json: true },
         ),
-    );
+        (
+            &["logbrew", "--json", "logs", "--release", "checkout@1"],
+            read_command(
+                ReadTarget::Logs,
+                ReadOptions {
+                    release: Some("checkout@1".to_owned()),
+                    ..ReadOptions::default()
+                },
+                true,
+            ),
+        ),
+        (
+            &["logbrew", "read", "--json", "logs"],
+            read_command(ReadTarget::Logs, ReadOptions::default(), true),
+        ),
+        (
+            &["logbrew", "read", "trace", "--json", "trace-123"],
+            read_command(
+                ReadTarget::Trace("trace-123".to_owned()),
+                ReadOptions::default(),
+                true,
+            ),
+        ),
+        (
+            &["logbrew", "read", "issue", "--json", "issue_123"],
+            read_command(
+                ReadTarget::Issue("issue_123".to_owned()),
+                ReadOptions::default(),
+                true,
+            ),
+        ),
+        (
+            &["logbrew", "explain", "--json", "issue_123"],
+            Command::Explain {
+                target: logbrew_cli::ExplainTarget::Issue {
+                    id: "issue_123".to_owned(),
+                    occurrence: logbrew_cli::IssueOccurrenceSelection::Recommended,
+                },
+                json: true,
+            },
+        ),
+        (
+            &["logbrew", "explain", "trace", "--json", "trace-123"],
+            Command::Explain {
+                target: logbrew_cli::ExplainTarget::Trace("trace-123".to_owned()),
+                json: true,
+            },
+        ),
+        (
+            &["logbrew", "set", "--json", "issue", "issue-123", "resolved"],
+            issue_resolved.clone(),
+        ),
+        (
+            &["logbrew", "set", "issue", "--json", "issue-123", "resolved"],
+            issue_resolved.clone(),
+        ),
+        (
+            &["logbrew", "set", "issue", "issue-123", "--json", "resolved"],
+            issue_resolved,
+        ),
+    ] {
+        assert_command(args, expected);
+    }
 }
 
 #[test]
@@ -269,6 +329,7 @@ fn parses_common_help_terms_as_real_user_topics() {
     for (args, topic) in [
         (&["logbrew", "action", "--help"][..], HelpTopic::ReadActions),
         (&["logbrew", "traces", "--help"][..], HelpTopic::ReadTraces),
+        (&["logbrew", "trace", "--help"][..], HelpTopic::ReadTrace),
         (
             &["logbrew", "help", "read", "traces"][..],
             HelpTopic::ReadTraces,
@@ -1230,23 +1291,6 @@ fn accepts_legacy_log_level_alias_inputs_as_canonical_filters() {
 }
 
 #[test]
-fn parses_json_before_read_resource_and_detail_id() {
-    for (args, target) in [
-        (&["logbrew", "read", "--json", "logs"][..], ReadTarget::Logs),
-        (
-            &["logbrew", "read", "trace", "--json", "trace-123"][..],
-            ReadTarget::Trace("trace-123".to_owned()),
-        ),
-        (
-            &["logbrew", "read", "issue", "--json", "issue_123"][..],
-            ReadTarget::Issue("issue_123".to_owned()),
-        ),
-    ] {
-        assert_command(args, read_command(target, ReadOptions::default(), true));
-    }
-}
-
-#[test]
 fn parses_explain_trace_for_agent_context() {
     assert_command_path(
         &["logbrew", "explain", "trace", "trace-123", "--json"],
@@ -1326,28 +1370,6 @@ fn rejects_malformed_explicit_explanation_identifiers_before_network_use() {
 }
 
 #[test]
-fn parses_json_before_explain_resource_and_id() {
-    assert_command(
-        &["logbrew", "explain", "--json", "issue_123"],
-        Command::Explain {
-            target: logbrew_cli::ExplainTarget::Issue {
-                id: "issue_123".to_owned(),
-                occurrence: logbrew_cli::IssueOccurrenceSelection::Recommended,
-            },
-            json: true,
-        },
-    );
-
-    assert_command(
-        &["logbrew", "explain", "trace", "--json", "trace-123"],
-        Command::Explain {
-            target: logbrew_cli::ExplainTarget::Trace("trace-123".to_owned()),
-            json: true,
-        },
-    );
-}
-
-#[test]
 fn parses_issue_status_mutation() {
     assert_command_path(
         &["logbrew", "set", "issue", "issue-123", "RESOLVED", "--json"],
@@ -1374,68 +1396,69 @@ fn parses_issue_status_mutation() {
 }
 
 #[test]
-fn parses_json_before_set_resource_id_and_status() {
-    for args in [
-        ["logbrew", "set", "--json", "issue", "issue-123", "resolved"],
-        ["logbrew", "set", "issue", "--json", "issue-123", "resolved"],
-        ["logbrew", "set", "issue", "issue-123", "--json", "resolved"],
-    ] {
-        assert_command(
-            &args,
-            Command::Set {
-                target: SetTarget::IssueStatus {
-                    id: "issue-123".to_owned(),
-                    status: "resolved".to_owned(),
-                },
+fn parses_setup_flags_for_every_alias() {
+    for alias in ["setup", "init", "install", "configure", "sdk"] {
+        let command = parse_command(["logbrew", alias, "--auto", "--yes", "--json"]);
+
+        assert_eq!(
+            command,
+            Ok(Command::Setup {
+                auto: true,
+                yes: true,
                 json: true,
-            },
+                mcp: false,
+                project_id: None,
+                sample_data: false,
+            }),
+            "unexpected setup command for {alias}"
         );
+        assert_eq!(command.map(|command| command.http_path()), Ok(None));
     }
-}
 
-#[test]
-fn parses_setup_auto_yes() {
-    let command = parse_command(["logbrew", "setup", "--auto", "--yes", "--json"]);
-
-    assert_eq!(
-        command,
-        Ok(Command::Setup {
-            auto: true,
-            yes: true,
-            json: true,
-            mcp: false,
-            project_id: None,
-            sample_data: false,
-        })
-    );
-    assert_eq!(command.map(|command| command.http_path()), Ok(None));
-}
-
-#[test]
-fn parses_setup_mcp_and_project() {
     let project = "123e4567-e89b-12d3-a456-426614174000";
-    let expected = Ok(Command::Setup {
+    let with_project = Command::Setup {
         auto: false,
         yes: true,
         json: false,
         mcp: true,
         project_id: Some(project.to_owned()),
         sample_data: false,
-    });
-    assert_eq!(
-        parse_command(["logbrew", "setup", "--yes", "--mcp", "--project", project]),
-        expected
-    );
-    assert_eq!(
-        parse_command([
-            "logbrew",
-            "setup",
-            "--project-id=123e4567-e89b-12d3-a456-426614174000",
-            "--mcp",
-            "--yes"
-        ]),
-        expected
-    );
+    };
+    let with_sample_data = Command::Setup {
+        auto: false,
+        yes: true,
+        json: true,
+        mcp: false,
+        project_id: None,
+        sample_data: true,
+    };
+    for (args, expected) in [
+        (
+            &["logbrew", "setup", "--yes", "--mcp", "--project", project][..],
+            &with_project,
+        ),
+        (
+            &[
+                "logbrew",
+                "setup",
+                "--project-id=123e4567-e89b-12d3-a456-426614174000",
+                "--mcp",
+                "--yes",
+            ],
+            &with_project,
+        ),
+        (
+            &["logbrew", "setup", "--sample-data", "--yes", "--json"],
+            &with_sample_data,
+        ),
+    ] {
+        assert_eq!(
+            parse_command(args.iter().copied()).as_ref(),
+            Ok(expected),
+            "unexpected setup command for {args:?}"
+        );
+    }
+
     for args in [
         &["logbrew", "setup", "--project", "not-a-project"][..],
         &["logbrew", "setup", "--project"][..],
@@ -1448,26 +1471,11 @@ fn parses_setup_mcp_and_project() {
             project,
         ][..],
         &["logbrew", "setup", "--mcp", "--mcp"][..],
+        &["logbrew", "setup", "--sample-data", "--sample-data"][..],
     ] {
         assert!(
             parse_command(args.iter().copied()).is_err(),
             "{args:?} must fail closed"
         );
     }
-}
-
-#[test]
-fn parses_setup_sample_data() {
-    assert_eq!(
-        parse_command(["logbrew", "setup", "--sample-data", "--yes", "--json"]),
-        Ok(Command::Setup {
-            auto: false,
-            yes: true,
-            json: true,
-            mcp: false,
-            project_id: None,
-            sample_data: true,
-        })
-    );
-    assert!(parse_command(["logbrew", "setup", "--sample-data", "--sample-data"]).is_err());
 }

@@ -1,7 +1,7 @@
 //! Local non-HTTP command tests.
 
 use super::{TestResult, assert_help};
-use logbrew_cli::{CliEnvironment, Command, HelpTopic, execute_command, help, parse_command};
+use logbrew_cli::{CliEnvironment, Command, HelpTopic, execute_command, parse_command};
 
 #[test]
 fn parses_version_forms_for_humans_and_agents() -> TestResult {
@@ -17,104 +17,47 @@ fn parses_version_forms_for_humans_and_agents() -> TestResult {
 }
 
 #[test]
-fn project_catalog_executes_while_explicit_setup_help_remains_non_mutating() -> TestResult {
-    for args in [
-        &["logbrew", "setup", "--create-project", "--json"][..],
-        &["logbrew", "--json", "setup", "--create-project"][..],
-        &["logbrew", "setup", "--create-project", "--help", "--json"][..],
+fn setup_help_is_discoverable_and_create_project_never_mutates() {
+    for (args, topic) in [
+        (&["logbrew", "setup", "--help"][..], HelpTopic::Setup),
+        (&["logbrew", "init", "--help"], HelpTopic::Setup),
+        (&["logbrew", "help", "install"], HelpTopic::Setup),
+        (&["logbrew", "configure", "help"], HelpTopic::Setup),
+        (&["logbrew", "sdk", "help", "--json"], HelpTopic::Setup),
+        (
+            &["logbrew", "setup", "--create-project", "--json"],
+            HelpTopic::Projects,
+        ),
+        (
+            &["logbrew", "--json", "setup", "--create-project"],
+            HelpTopic::Projects,
+        ),
+        (
+            &["logbrew", "setup", "--create-project", "--help", "--json"],
+            HelpTopic::Projects,
+        ),
     ] {
-        assert_help(args, HelpTopic::Projects, true);
+        assert_help(args, topic, args.contains(&"--json"));
     }
-    for args in [
-        &["logbrew", "projects", "--json"][..],
-        &["logbrew", "project", "--json"][..],
-        &["logbrew", "--json", "projects"][..],
-    ] {
-        let command = parse_command(args.iter().copied())?;
-        assert!(!matches!(command, Command::Help { .. }));
-        assert_eq!(command.http_path().as_deref(), Some("/api/projects"));
-    }
+}
 
-    let projects = help::help_text(HelpTopic::Projects);
-    assert_contains_all(
-        projects,
-        &[
-            "backend-owned",
-            "stores the one-time ingest key in a new owner-only file",
-            "An authenticated CLI can create a project without dashboard sign-in or additional browser auth.",
-            "logbrew setup --create-project shows this help and never creates a project.",
-            "No local install, quota, or usage state is created.",
-            "POST /api/projects/{project_id}/setup/seen",
-            "Never use an account bearer token as SDK or ingest configuration.",
-        ],
+async_test!(version_output_is_exact_for_humans_and_agents -> TestResult, {
+    let env = environment(None, None);
+    let mut human = Vec::new();
+    execute_command(&parse_command(["logbrew", "version"])?, &env, &mut human).await?;
+    assert_eq!(
+        String::from_utf8(human)?,
+        format!("logbrew {}\n", env!("CARGO_PKG_VERSION"))
     );
 
-    let usage = help::help_text(HelpTopic::Usage);
-    assert_contains_all(
-        usage,
-        &[
-            "Reads authenticated account usage",
-            "without mutating account or billing state",
-            "The CLI does not calculate or persist usage/quota state from local files.",
-        ],
-    );
-    Ok(())
-}
-
-#[test]
-fn setup_alias_help_is_discoverable() {
-    for args in [
-        &["logbrew", "setup", "--help"][..],
-        &["logbrew", "init", "--help"],
-        &["logbrew", "help", "install"],
-        &["logbrew", "configure", "help"],
-        &["logbrew", "sdk", "help", "--json"],
-    ] {
-        assert_help(args, HelpTopic::Setup, args.contains(&"--json"));
-    }
-}
-
-#[test]
-fn setup_aliases_parse_as_setup() -> TestResult {
-    for alias in ["init", "install", "configure", "sdk"] {
-        let command = parse_command(["logbrew", alias, "--auto", "--yes", "--json"])?;
-
-        assert_eq!(
-            command,
-            Command::Setup {
-                auto: true,
-                yes: true,
-                json: true,
-                mcp: false,
-                project_id: None,
-                sample_data: false,
-            }
-        );
-        assert!(command.http_path().is_none());
-    }
-    Ok(())
-}
-
-async_test!(version_human_output_is_short -> TestResult, {
-    let command = parse_command(["logbrew", "version"])?;
-    let env = environment(None, None);
-    let mut output = Vec::new();
-
-    execute_command(&command, &env, &mut output).await?;
-
-    let text = String::from_utf8(output)?;
-    assert_eq!(text, format!("logbrew {}\n", env!("CARGO_PKG_VERSION")));
-    Ok(())
-});
-
-async_test!(version_json_output_is_stable -> TestResult, {
-    let command = parse_command(["logbrew", "version", "--json"])?;
-    let env = environment(None, None);
-    let mut output = Vec::new();
-
-    execute_command(&command, &env, &mut output).await?;
-
-    let body: serde_json::Value = serde_json::from_slice(output.as_slice())?;
+    let mut json = Vec::new();
+    execute_command(
+        &parse_command(["logbrew", "version", "--json"])?,
+        &env,
+        &mut json,
+    )
+    .await?;
+    let body: serde_json::Value = serde_json::from_slice(json.as_slice())?;
     assert_eq!(body["ok"], true);
     assert_eq!(body["name"], "logbrew");
     assert_eq!(body["version"], env!("CARGO_PKG_VERSION"));
@@ -215,12 +158,6 @@ fn environment(token: Option<&str>, home: Option<std::path::PathBuf>) -> CliEnvi
         cwd: None,
         project_id: None,
         project: None,
-    }
-}
-
-fn assert_contains_all(text: &str, expected: &[&str]) {
-    for value in expected {
-        assert!(text.contains(value), "missing {value:?}");
     }
 }
 

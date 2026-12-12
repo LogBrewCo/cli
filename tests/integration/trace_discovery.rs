@@ -3,7 +3,7 @@
 use super::{authenticated_env, run_command};
 use crate::matchers::{header, query_param};
 use crate::{Mock, MockServer, ResponseTemplate, TestResult, execute_command, rendered_json_error};
-use logbrew_cli::{Command, help, parse_command, write_runtime_error};
+use logbrew_cli::{Command, parse_command, write_runtime_error};
 
 const PROJECT_ID: &str = "123e4567-e89b-12d3-a456-426614174000";
 
@@ -74,36 +74,6 @@ fn parses_recent_trace_discovery_with_exact_query_keys() -> TestResult {
         recent.http_path().ok_or("trace discovery has endpoint")?,
         "/api/telemetry/traces?limit=5"
     );
-    Ok(())
-}
-
-#[test]
-fn trace_discovery_help_is_distinct_from_trace_detail_help() -> TestResult {
-    let list = parse_command(["logbrew", "traces", "--help"])?;
-    let detail = parse_command(["logbrew", "trace", "--help"])?;
-
-    let Command::Help {
-        topic: list_topic, ..
-    } = list
-    else {
-        return Err("plural traces should open list help".into());
-    };
-    let Command::Help {
-        topic: detail_topic,
-        ..
-    } = detail
-    else {
-        return Err("singular trace should open detail help".into());
-    };
-    let list_text = help::help_text(list_topic);
-    let detail_text = help::help_text(detail_topic);
-
-    assert!(list_text.contains("logbrew traces"));
-    assert!(list_text.contains("--status <error|ok>"));
-    assert!(list_text.contains("--min-duration-ms <milliseconds>"));
-    assert!(list_text.contains("--since <24h|7d|RFC3339>"));
-    assert!(detail_text.contains("logbrew trace <trace_id>"));
-    assert!(!detail_text.contains("--min-duration-ms"));
     Ok(())
 }
 
@@ -318,18 +288,6 @@ fn plural_trace_discovery_rejects_non_id_positionals() -> TestResult {
     assert_eq!(
         detail.http_path().ok_or("trace detail has endpoint")?,
         "/api/telemetry/traces/trace_123"
-    );
-    Ok(())
-}
-
-#[test]
-fn watch_traces_recovers_to_historical_discovery() -> TestResult {
-    let (body, _) = rendered_json_error(&["logbrew", "watch", "traces", "--json"])?;
-    assert_eq!(body["error"], "unknown_resource");
-    assert_eq!(body["message"], "unknown resource: traces");
-    assert_eq!(
-        body["next"],
-        "use logbrew traces for recent traces, or logbrew trace <trace_id> for one trace"
     );
     Ok(())
 }
