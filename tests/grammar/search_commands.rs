@@ -4,7 +4,7 @@ use super::{assert_command, assert_help};
 use logbrew_cli::{Command, HelpTopic, ReadOptions, ReadTarget, parse_command};
 
 #[test]
-fn parses_search_as_log_search_shortcut() {
+fn parses_search_find_and_grep_as_log_search_shortcuts() {
     for args in [
         &[
             "logbrew",
@@ -47,6 +47,30 @@ fn parses_search_as_log_search_shortcut() {
             "logbrew",
             "search",
             "--json",
+            "checkout failed",
+            "--release",
+            "api@1",
+            "--environment",
+            "production",
+            "--level",
+            "error",
+        ],
+        &[
+            "logbrew",
+            "find",
+            "checkout failed",
+            "--release",
+            "api@1",
+            "--environment",
+            "production",
+            "--level",
+            "error",
+            "--json",
+        ][..],
+        &[
+            "logbrew",
+            "--json",
+            "grep",
             "checkout failed",
             "--release",
             "api@1",
@@ -246,38 +270,6 @@ fn parses_filtered_logs_separator_without_losing_filters() -> Result<(), Box<dyn
         assert_json_log_path(args, expected_path)?;
     }
     Ok(())
-}
-
-#[test]
-fn parses_find_and_grep_as_log_search_shortcuts() {
-    for args in [
-        &[
-            "logbrew",
-            "find",
-            "checkout failed",
-            "--release",
-            "api@1",
-            "--environment",
-            "production",
-            "--level",
-            "error",
-            "--json",
-        ][..],
-        &[
-            "logbrew",
-            "--json",
-            "grep",
-            "checkout failed",
-            "--release",
-            "api@1",
-            "--environment",
-            "production",
-            "--level",
-            "error",
-        ],
-    ] {
-        assert_filtered_search(args);
-    }
 }
 
 #[test]
