@@ -61,7 +61,7 @@ pub(crate) fn resolve_env_text(text: &str) -> Result<Option<String>, CliError> {
     let mut project_id = None;
     let mut project = None;
     for line in text.lines() {
-        let Some((key, value)) = parse_env_line(line) else {
+        let Some((key, value)) = parse_env_assignment(line) else {
             continue;
         };
         if key == ENV_PROJECT_ID {
@@ -73,8 +73,22 @@ pub(crate) fn resolve_env_text(text: &str) -> Result<Option<String>, CliError> {
     resolve_pair(project_id.as_deref(), project.as_deref())
 }
 
+/// Reads the last non-empty assignment for `name` from dotenv text.
+pub(crate) fn read_env_var_from_text(text: &str, name: &str) -> Option<String> {
+    let mut found = None;
+    for line in text.lines() {
+        let Some((key, value)) = parse_env_assignment(line) else {
+            continue;
+        };
+        if key == name {
+            found = value;
+        }
+    }
+    found
+}
+
 /// Walks repository directories from `cwd` up to the Git root (or `cwd` alone).
-fn resolve_repo_env(cwd: &Path) -> Result<Option<String>, CliError> {
+pub(crate) fn resolve_repo_env(cwd: &Path) -> Result<Option<String>, CliError> {
     let git_root = find_git_root(cwd);
     let mut current = Some(cwd);
     let mut depth = 0_usize;
@@ -94,6 +108,33 @@ fn resolve_repo_env(cwd: &Path) -> Result<Option<String>, CliError> {
         depth = depth.saturating_add(1);
     }
     Ok(None)
+}
+
+/// Finds the highest-precedence non-empty value for `name` in `.env.local` or `.env`
+/// from `start` up to the Git repository root (or `start` alone outside a Git repo).
+pub(crate) fn find_repo_env_var(
+    start: &Path,
+    name: &str,
+) -> Option<(PathBuf, &'static str, String)> {
+    let git_root = find_git_root(start);
+    let mut current = Some(start);
+    let mut depth = 0_usize;
+    while let Some(dir) = current {
+        for file in REPO_ENV_FILES {
+            if let Some(text) = read_regular_env_file(dir, file)
+                && let Some(value) = read_env_var_from_text(text.as_str(), name)
+            {
+                return Some((dir.to_path_buf(), file, value));
+            }
+        }
+        let at_boundary = git_root.as_deref().is_none_or(|root| dir == root);
+        if at_boundary || depth >= MAX_ANCESTOR_DEPTH {
+            break;
+        }
+        current = dir.parent();
+        depth = depth.saturating_add(1);
+    }
+    None
 }
 
 /// Finds the nearest ancestor directory containing a `.git` directory or worktree file.
@@ -123,8 +164,8 @@ fn read_regular_env_file(dir: &Path, name: &str) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
-/// Parses a single `KEY=VALUE` assignment for `LOGBREW_PROJECT_ID` or `LOGBREW_PROJECT`.
-fn parse_env_line(line: &str) -> Option<(&str, Option<String>)> {
+/// Parses a single `KEY=VALUE` assignment line from a dotenv file.
+pub(crate) fn parse_env_assignment(line: &str) -> Option<(&str, Option<String>)> {
     let trimmed = line.trim();
     if trimmed.is_empty() || trimmed.starts_with('#') {
         return None;
@@ -135,7 +176,7 @@ fn parse_env_line(line: &str) -> Option<(&str, Option<String>)> {
         .map_or(trimmed, str::trim_start);
     let (key, raw_value) = assignment.split_once('=')?;
     let key = key.trim();
-    if key != ENV_PROJECT_ID && key != ENV_PROJECT {
+    if key.is_empty() {
         return None;
     }
     Some((key, parse_env_value(raw_value)))

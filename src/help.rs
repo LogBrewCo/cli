@@ -254,10 +254,12 @@ the changes after you confirm. --yes applies setup without questions, for script
 Setup signs in if necessary, selects or creates the project, installs the SDK with the project's \
 package manager, writes LOGBREW_SERVER_API_KEY to the framework's env file without replacing \
 existing values, adds init code where the framework expects it, and sends a test event with the \
-ingest key, which LogBrew reads back. If the system python3 blocks pip install, setup installs \
-the Python SDK into a new .venv. It prints the command that reads the event back. It \
-changes only files in the project directory. Run it again at any time; it keeps what is already \
-set up. --json lists every step and file change.
+ingest key, which LogBrew reads back. When LOGBREW_SERVER_API_KEY and a project ID (--project, \
+LOGBREW_PROJECT_ID, or LOGBREW_PROJECT) already exist in the environment, .env.local, or .env, \
+setup skips sign-in and verifies the key directly through SDK ingest. If the system python3 blocks \
+pip install, setup installs the Python SDK into a new .venv. It prints the command that reads the \
+event back. It changes only files in the project directory. Run it again at any time; it keeps what \
+is already set up. --json lists every step and file change.
 --mcp adds the hosted MCP server to the project config of detected agent clients: Claude Code \
 (.mcp.json), Cursor (.cursor/mcp.json), and VS Code (.vscode/mcp.json). In a terminal, setup asks first.
 --sample-data loads a removable sample trace, logs, actions, and issue into a project that has no \

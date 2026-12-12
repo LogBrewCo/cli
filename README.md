@@ -187,11 +187,16 @@ It changes only files in the project directory and adds the env file to
 `.gitignore`. You can run it again at any time; it keeps what is already set up.
 
 Coding agents and scripts use `logbrew setup --yes --json`. It applies the same
-steps without questions and lists every step and file change. Add `--mcp` to
-add the hosted MCP server to the project config of detected agent clients
-(Claude Code, Cursor, and VS Code), `--project <project_id>` to use an existing
-project, and `--sample-data` to load a removable sample trace, logs, actions,
-and issue into a project that has no events yet. Sample data is never billed.
+steps without questions and lists every step and file change. When the CLI is
+not signed in and `LOGBREW_SERVER_API_KEY` plus a project ID (`--project`,
+`LOGBREW_PROJECT_ID`, or `LOGBREW_PROJECT`) already exist in the process
+environment, `.env.local`, or `.env`, setup skips browser sign-in, installs the
+SDK, writes the init code, and verifies the key directly through SDK ingest. Add
+`--mcp` to add the hosted MCP server to the project config of detected agent
+clients (Claude Code, Cursor, and VS Code), `--project <project_id>` to use an
+existing project, and `--sample-data` to load a removable sample trace, logs,
+actions, and issue into a project that has no events yet. Sample data is never
+billed.
 
 ### Plan SDK installation without changing files
 
