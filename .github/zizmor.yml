@@ -31,7 +31,7 @@ rules:
     ignore:
       # actionlint 1.7.12, the latest release, rejects the $/ form of a
       # reusable workflow call. The release workflow keeps ./ until it does.
-      - release.yml:282
-      - release.yml:296
-      - release.yml:310
-      - release.yml:323
+      - release.yml:290
+      - release.yml:304
+      - release.yml:318
+      - release.yml:331

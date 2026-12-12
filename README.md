@@ -52,12 +52,30 @@ powershell -ExecutionPolicy Bypass -c "irm https://github.com/LogBrewCo/cli/rele
 
 Windows users can also install the latest MSI from the GitHub Release assets.
 
+### Verify a download
+
 GitHub Release assets published after CLI 0.1.79 have a signed
-build-provenance attestation. To verify a downloaded asset before you run it,
-use the [GitHub CLI](https://cli.github.com/):
+build-provenance attestation. The attestation proves that the release workflow
+of this repository built the file. To verify a downloaded asset before you run
+it, use the [GitHub CLI](https://cli.github.com/):
 
 ```bash
 gh attestation verify logbrew-cli-x86_64-unknown-linux-gnu.tar.xz --repo LogBrewCo/cli
+```
+
+Releases after CLI 0.1.99 also include the attestation as the
+`logbrew-cli.intoto.jsonl` asset. This file covers every other asset of its
+release. To verify an asset with the file, download both:
+
+```bash
+gh attestation verify logbrew-cli-x86_64-unknown-linux-gnu.tar.xz --repo LogBrewCo/cli --bundle logbrew-cli.intoto.jsonl
+```
+
+Each archive also has a `.sha256` file. Use it to detect a damaged download.
+A checksum does not prove who built the file:
+
+```bash
+sha256sum --check logbrew-cli-x86_64-unknown-linux-gnu.tar.xz.sha256
 ```
 
 After any update, compare `logbrew version --json` with the
