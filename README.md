@@ -19,7 +19,13 @@ cargo install logbrew-cli
 npm install -g logbrew-cli@latest
 brew trust --formula LogBrewCo/tap/logbrew
 brew install LogBrewCo/tap/logbrew
+sudo snap install logbrew
 ```
+
+The snap runs on Linux amd64 and arm64 with strict confinement. In the snap,
+`logbrew setup` cannot run your project's package manager. It writes the key
+and the init code, then its install step fails and shows the install command.
+Run that command, then run `logbrew setup` again.
 
 To run the CLI once without a global install, use the exact npm package name:
 
@@ -33,13 +39,15 @@ optional platform package: `@logbrew/cli-darwin-arm64`,
 `@logbrew/cli-darwin-x64`, `@logbrew/cli-linux-arm64`, `@logbrew/cli-linux-x64`
 (glibc), or `@logbrew/cli-win32-x64`. Do not install with `--omit=optional`.
 
-Existing installations do not update themselves. Refresh through the same
-package manager before relying on a newly documented setup capability:
+Snapd updates the snap on its own. Other installations do not update
+themselves. Refresh through the same package manager before relying on a newly
+documented setup capability:
 
 ```bash
 cargo install --locked logbrew-cli
 npm install -g logbrew-cli@latest
 brew update && brew upgrade LogBrewCo/tap/logbrew
+sudo snap refresh logbrew
 ```
 
 The native GitHub Release installers can be run again to replace their prior
@@ -82,8 +90,8 @@ After any update, compare `logbrew version --json` with the
 [latest public release](https://github.com/LogBrewCo/cli/releases/latest).
 
 Cargo installs and source builds require Rust 1.87 or newer. The npm,
-Homebrew, shell, PowerShell, and MSI installers use native release artifacts and
-do not require a local Rust toolchain.
+Homebrew, snap, shell, PowerShell, and MSI installers use native release
+artifacts and do not require a local Rust toolchain.
 
 For development from this public repository:
 
@@ -94,8 +102,8 @@ cargo install --git https://github.com/LogBrewCo/cli logbrew-cli
 ## Distribution
 
 LogBrew CLI is a Rust native binary. Cargo builds a platform-native `logbrew`
-executable for the selected target. The npm platform packages, Homebrew, shell,
-PowerShell, and MSI installers ship those native release binaries.
+executable for the selected target. The npm platform packages, Homebrew, snap,
+shell, PowerShell, and MSI installers ship those native release binaries.
 
 Release publishing is handled by GitHub Actions:
 
@@ -108,6 +116,9 @@ Release publishing is handled by GitHub Actions:
   packages before `logbrew-cli`.
 - Package managers: crates.io and npm via trusted publishing/OIDC, and Homebrew
   via the `LogBrewCo/homebrew-tap` formula repository.
+- Snap Store: the `logbrew` snap for Linux amd64 and arm64. The release workflow
+  verifies the build provenance of the Linux release binaries, packs them into
+  the snap, and uploads it to the stable channel.
 
 The CLI package surface is intentionally separate from the language and
 framework SDK packages in `LogBrewCo/sdk`. SDK packages such as JavaScript
