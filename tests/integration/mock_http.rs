@@ -99,6 +99,7 @@ pub(crate) struct ResponseTemplate {
     headers: Vec<(String, String)>,
     body: Vec<u8>,
     delay: std::time::Duration,
+    skipped_wait: std::time::Duration,
 }
 
 impl ResponseTemplate {
@@ -108,6 +109,7 @@ impl ResponseTemplate {
             headers: Vec::new(),
             body: Vec::new(),
             delay: std::time::Duration::ZERO,
+            skipped_wait: std::time::Duration::ZERO,
         }
     }
 
@@ -135,6 +137,16 @@ impl ResponseTemplate {
 
     pub(crate) const fn set_delay(mut self, delay: std::time::Duration) -> Self {
         self.delay = delay;
+        self
+    }
+
+    /// Skips the wait that a client in this runtime starts after it reads this response. When
+    /// the client closes the connection, the server moves the runtime clock ahead by `wait`, 1
+    /// second at a time, so a client that waits less wakes at its own deadline. A client that
+    /// starts its wait later waits in real time. Use this for one request at a time, because the
+    /// clock pauses during the move.
+    pub(crate) const fn skip_wait(mut self, wait: std::time::Duration) -> Self {
+        self.skipped_wait = wait;
         self
     }
 }
@@ -223,11 +235,16 @@ impl MockServer {
             while let Ok((stream, _)) = listener.accept().await {
                 let connection_state = Arc::clone(&server_state);
                 drop(tokio::spawn(async move {
-                    let _result = tokio::time::timeout(
+                    let handled = tokio::time::timeout(
                         std::time::Duration::from_secs(5),
                         handle_connection(stream, connection_state),
                     )
                     .await;
+                    if let Ok(Ok(wait)) = handled
+                        && !wait.is_zero()
+                    {
+                        skip(wait).await;
+                    }
                 }));
             }
         });
@@ -270,13 +287,34 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-async fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<State>>) -> Result<(), Error> {
+/// Moves the paused runtime clock ahead by `wait` in 1-second steps. Each step yields, so a
+/// timer that ends during the move fires before the clock passes it.
+async fn skip(mut wait: std::time::Duration) {
+    tokio::time::pause();
+    while !wait.is_zero() {
+        let step = wait.min(std::time::Duration::from_secs(1));
+        tokio::time::advance(step).await;
+        wait -= step;
+    }
+    tokio::time::resume();
+}
+
+/// Answers one request and returns the wait to skip after it.
+async fn handle_connection(
+    mut stream: TcpStream,
+    state: Arc<Mutex<State>>,
+) -> Result<std::time::Duration, Error> {
     let Some(request) = read_request(&mut stream).await? else {
-        return Ok(());
+        return Ok(std::time::Duration::ZERO);
     };
     let response = response_for(&state, &request);
     tokio::time::sleep(response.delay).await;
-    write_response(&mut stream, &response).await
+    write_response(&mut stream, &response).await?;
+    if !response.skipped_wait.is_zero() {
+        // The client closes the connection after it reads the whole response.
+        while stream.read(&mut [0; 64]).await? != 0 {}
+    }
+    Ok(response.skipped_wait)
 }
 
 fn response_for(state: &Mutex<State>, request: &Request) -> ResponseTemplate {

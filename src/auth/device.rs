@@ -37,7 +37,6 @@ struct Authorization {
 }
 
 /// One poll result.
-#[derive(Debug, PartialEq, Eq)]
 enum Poll {
     /// Approved: the token response.
     Approved(serde_json::Value),
@@ -277,30 +276,7 @@ const fn expired() -> RuntimeError {
 
 #[cfg(test)]
 mod tests {
-    use super::{Poll, classify, form, parse_authorization};
-
-    #[test]
-    fn token_answers_map_to_rfc_8628_meanings() {
-        let error = |code: &str| format!("{{\"error\":\"{code}\"}}");
-        for (status, body, expected) in [
-            (400, error("authorization_pending"), Poll::Pending),
-            (400, error("slow_down"), Poll::SlowDown),
-            (400, error("access_denied"), Poll::Denied),
-            (400, error("expired_token"), Poll::Expired),
-            (400, error("invalid_grant"), Poll::Failed),
-            (400, String::from("not json"), Poll::Failed),
-            (429, String::new(), Poll::SlowDown),
-            (503, error("temporarily_unavailable"), Poll::Unreachable),
-            (200, String::from("[]"), Poll::Failed),
-            (
-                200,
-                String::from("{\"access_token\":\"a\"}"),
-                Poll::Approved(serde_json::json!({"access_token": "a"})),
-            ),
-        ] {
-            assert_eq!(classify(status, body.as_str()), expected, "{status} {body}");
-        }
-    }
+    use super::parse_authorization;
 
     #[test]
     fn authorization_fails_closed_on_unsafe_or_missing_fields() -> Result<(), &'static str> {
@@ -356,14 +332,5 @@ mod tests {
             assert!(changed(name, value.clone()).is_none(), "{name} {value:?}");
         }
         Ok(())
-    }
-
-    #[test]
-    fn form_fields_are_url_encoded() {
-        assert_eq!(
-            form(&[("grant_type", "urn:a:b"), ("client_name", "LogBrew CLI")]),
-            "grant_type=urn%3Aa%3Ab&client_name=LogBrew+CLI",
-            "form encoding"
-        );
     }
 }

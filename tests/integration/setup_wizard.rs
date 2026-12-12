@@ -334,146 +334,166 @@ const CASES: [Case; 19] = [
 ];
 
 async_test!(setup_yes_covers_every_planned_framework_and_reruns_without_changes -> TestResult, {
-    for case in CASES {
-        let server = MockServer::start().await?;
-        mount_api(
-            &server,
-            &[
-                (OTHER_PROJECT_ID, "Another project"),
-                (PROJECT_ID, "Created project"),
-            ],
-            NEW_KEY,
-        );
-        let dir = fixture(case.label, case.files)?;
-        let bin = fake_package_managers(case.label)?;
+    futures_util::future::try_join_all(CASES.map(setup_then_rerun)).await.map(drop)
+});
 
-        let first = run_setup(&server, &dir, &bin).await?;
-        assert!(
-            first.status.success(),
-            "{}: {}",
-            case.label,
-            String::from_utf8_lossy(&first.stderr)
-        );
-        let text = String::from_utf8(first.stdout)?;
-        assert!(
-            !text.contains(NEW_KEY),
-            "{}: the key must never be printed",
-            case.label
-        );
-        let body: serde_json::Value = serde_json::from_str(&text)?;
-        assert_eq!(body["ok"], true, "{}", case.label);
-        assert_eq!(
-            body["framework"]["integration"], case.integration,
-            "{}",
-            case.label
-        );
-        assert_eq!(
-            step(&body, "project")["status"],
-            "created",
-            "{}",
-            case.label
-        );
-        assert_eq!(
-            step(&body, "project")["env_file"],
-            case.env_file,
-            "{}",
-            case.label
-        );
-        assert_eq!(
-            step(&body, "install")["status"],
-            case.install,
-            "{}",
-            case.label
-        );
-        assert_eq!(step(&body, "init")["status"], case.init, "{}", case.label);
-        assert_eq!(step(&body, "mcp")["status"], "no_clients", "{}", case.label);
-        assert_eq!(step(&body, "verify")["status"], "arrived", "{}", case.label);
-        let env_text = std::fs::read_to_string(dir.join(case.env_file))?;
-        assert!(
-            env_text.contains(&format!("LOGBREW_SERVER_API_KEY={NEW_KEY}\n")),
-            "{}",
-            case.label
-        );
-        assert!(
-            env_text.contains(&format!("LOGBREW_PROJECT_ID={PROJECT_ID}\n")),
-            "{}",
-            case.label
-        );
-        assert_eq!(
-            std::fs::metadata(dir.join(case.env_file))?
-                .permissions()
-                .mode()
-                & 0o777,
-            0o600
-        );
-        let log = std::fs::read_to_string(bin.join("calls.log")).unwrap_or_default();
-        let command = case
-            .command
-            .replace("RUBY_SDK_VERSION", RUBY_SDK_VERSION)
-            .replace("ASPNETCORE_VERSION", ASPNETCORE_VERSION);
-        assert_eq!(log.trim(), command, "{}", case.label);
-        if let Some((path, expected)) = case.edited {
-            let edited = std::fs::read_to_string(dir.join(path))?;
-            assert!(
-                edited.contains(expected),
-                "{}: {path} was\n{edited}",
-                case.label
-            );
-        }
-        if case.init == "manual" {
-            assert!(
-                step(&body, "init")["instructions"]
-                    .as_str()
-                    .is_some_and(|text| !text.is_empty())
-            );
-        }
-        assert_eq!(
-            sent_event(&server)?,
-            serde_json::json!({"ingest_key": NEW_KEY}),
-            "{}",
-            case.label
-        );
-        assert_eq!(step(&body, "verify")["event_id"], EVENT_ID, "{}", case.label);
+/// Sets up one framework, then reruns setup and expects no change. The cases run at the
+/// same time, because each one starts the built binary twice.
+async fn setup_then_rerun(case: Case) -> TestResult {
+    let server = MockServer::start().await?;
+    mount_api(
+        &server,
+        &[
+            (OTHER_PROJECT_ID, "Another project"),
+            (PROJECT_ID, "Created project"),
+        ],
+        NEW_KEY,
+    );
+    let dir = fixture(case.label, case.files)?;
+    let bin = fake_package_managers(case.label)?;
+    let env_text = assert_first_setup(&case, &server, &dir, &bin).await?;
 
-        let second = run_setup(&server, &dir, &bin).await?;
+    let second = run_setup(&server, &dir, &bin).await?;
+    assert!(
+        second.status.success(),
+        "{}: {}",
+        case.label,
+        String::from_utf8_lossy(&second.stderr)
+    );
+    let body: serde_json::Value = serde_json::from_slice(&second.stdout)?;
+    assert_eq!(
+        body["files"],
+        serde_json::json!([]),
+        "{}: rerun must not change files",
+        case.label
+    );
+    assert_eq!(step(&body, "project")["status"], "kept", "{}", case.label);
+    assert_eq!(step(&body, "project")["key"], "kept", "{}", case.label);
+    assert_eq!(
+        std::fs::read_to_string(dir.join(case.env_file))?,
+        env_text,
+        "{}",
+        case.label
+    );
+    let creations = server
+        .received_requests()
+        .iter()
+        .filter(|request| {
+            request.method == "POST"
+                && request.url.path().starts_with("/api/projects")
+                && !request.url.path().ends_with("/test-event")
+        })
+        .count();
+    assert_eq!(
+        creations, 1,
+        "{}: rerun must not create another project or key",
+        case.label
+    );
+    Ok(())
+}
+
+/// Runs setup once and checks each step, the env file, the package manager call, and the test
+/// event. Returns the env file text.
+async fn assert_first_setup(
+    case: &Case,
+    server: &MockServer,
+    dir: &std::path::Path,
+    bin: &std::path::Path,
+) -> TestResult<String> {
+    let first = run_setup(server, dir, bin).await?;
+    assert!(
+        first.status.success(),
+        "{}: {}",
+        case.label,
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let text = String::from_utf8(first.stdout)?;
+    assert!(
+        !text.contains(NEW_KEY),
+        "{}: the key must never be printed",
+        case.label
+    );
+    let body: serde_json::Value = serde_json::from_str(&text)?;
+    assert_eq!(body["ok"], true, "{}", case.label);
+    assert_eq!(
+        body["framework"]["integration"], case.integration,
+        "{}",
+        case.label
+    );
+    assert_eq!(
+        step(&body, "project")["status"],
+        "created",
+        "{}",
+        case.label
+    );
+    assert_eq!(
+        step(&body, "project")["env_file"],
+        case.env_file,
+        "{}",
+        case.label
+    );
+    assert_eq!(
+        step(&body, "install")["status"],
+        case.install,
+        "{}",
+        case.label
+    );
+    assert_eq!(step(&body, "init")["status"], case.init, "{}", case.label);
+    assert_eq!(step(&body, "mcp")["status"], "no_clients", "{}", case.label);
+    assert_eq!(step(&body, "verify")["status"], "arrived", "{}", case.label);
+    let env_text = std::fs::read_to_string(dir.join(case.env_file))?;
+    assert!(
+        env_text.contains(&format!("LOGBREW_SERVER_API_KEY={NEW_KEY}\n")),
+        "{}",
+        case.label
+    );
+    assert!(
+        env_text.contains(&format!("LOGBREW_PROJECT_ID={PROJECT_ID}\n")),
+        "{}",
+        case.label
+    );
+    assert_eq!(
+        std::fs::metadata(dir.join(case.env_file))?
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+    let log = std::fs::read_to_string(bin.join("calls.log")).unwrap_or_default();
+    let command = case
+        .command
+        .replace("RUBY_SDK_VERSION", RUBY_SDK_VERSION)
+        .replace("ASPNETCORE_VERSION", ASPNETCORE_VERSION);
+    assert_eq!(log.trim(), command, "{}", case.label);
+    if let Some((path, expected)) = case.edited {
+        let edited = std::fs::read_to_string(dir.join(path))?;
         assert!(
-            second.status.success(),
-            "{}: {}",
-            case.label,
-            String::from_utf8_lossy(&second.stderr)
-        );
-        let body: serde_json::Value = serde_json::from_slice(&second.stdout)?;
-        assert_eq!(
-            body["files"],
-            serde_json::json!([]),
-            "{}: rerun must not change files",
-            case.label
-        );
-        assert_eq!(step(&body, "project")["status"], "kept", "{}", case.label);
-        assert_eq!(step(&body, "project")["key"], "kept", "{}", case.label);
-        assert_eq!(
-            std::fs::read_to_string(dir.join(case.env_file))?,
-            env_text,
-            "{}",
-            case.label
-        );
-        let creations = server
-            .received_requests()
-            .iter()
-            .filter(|request| {
-                request.method == "POST"
-                    && request.url.path().starts_with("/api/projects")
-                    && !request.url.path().ends_with("/test-event")
-            })
-            .count();
-        assert_eq!(
-            creations, 1,
-            "{}: rerun must not create another project or key",
+            edited.contains(expected),
+            "{}: {path} was\n{edited}",
             case.label
         );
     }
-    Ok(())
-});
+    if case.init == "manual" {
+        assert!(
+            step(&body, "init")["instructions"]
+                .as_str()
+                .is_some_and(|text| !text.is_empty())
+        );
+    }
+    assert_eq!(
+        sent_event(server)?,
+        serde_json::json!({"ingest_key": NEW_KEY}),
+        "{}",
+        case.label
+    );
+    assert_eq!(
+        step(&body, "verify")["event_id"],
+        EVENT_ID,
+        "{}",
+        case.label
+    );
+    Ok(env_text)
+}
 
 async_test!(setup_yes_reuses_the_project_named_after_the_directory_with_a_server_key -> TestResult, {
     let dir = fixture("by-name", &[("build.gradle", "dependencies {\n}\n")])?;

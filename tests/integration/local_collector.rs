@@ -106,7 +106,7 @@ async_test!(local_collector_json_ingests_signals_enforces_bounds_and_exits_clean
     assert_eq!(ready["env"]["LOGBREW_ENDPOINT"], endpoint, "ready env endpoint");
     assert_eq!(ready["env"]["LOGBREW_KEY"], "local-dev", "ready env key");
 
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(5)).build()?;
+    let client = loopback_client()?;
     let header_secret = concat!("lbw_ingest_", "header_secret_should_never_echo");
 
     send_signals(&client, endpoint.as_str(), header_secret).await?;
@@ -143,7 +143,7 @@ async_test!(local_collector_human_banner_shows_env_vars_and_renders_signals -> T
     assert!(endpoint.starts_with("http://127.0.0.1:"), "banner must bind to 127.0.0.1: {endpoint}");
     assert!(banner.contains("export LOGBREW_KEY=local-dev"), "banner missing LOGBREW_KEY");
 
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(5)).build()?;
+    let client = loopback_client()?;
     let resp = client
         .post(format!("{endpoint}/v1/logs"))
         .json(&json!({"level": "info", "service": "orders-api", "message": "order created", "trace_id": "1111222233334444"}))
@@ -306,6 +306,15 @@ fn assert_emitted_signals(
         "OTLP span name and duration"
     );
     Ok(())
+}
+
+/// Builds a client for the collector. It installs the crypto provider that reqwest needs, so
+/// each test also passes when it runs alone.
+fn loopback_client() -> reqwest::Result<reqwest::Client> {
+    drop(rustls::crypto::aws_lc_rs::default_provider().install_default());
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
 }
 
 fn spawn_local(home: &Path, extra: &[&str]) -> std::io::Result<Child> {
