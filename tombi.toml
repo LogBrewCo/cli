@@ -4,6 +4,9 @@ toml-version = "v1.0.0"
 include = ["**/*.toml"]
 respect-ignore-files = true
 
+[schema]
+enabled = false
+
 [lint.rules]
 dotted-keys-out-of-order = "off"
 key-empty = "error"

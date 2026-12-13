@@ -841,9 +841,9 @@ fn validate_comparison<'a>(
     let assessment = require_string(details, "assessment")?;
 
     let shape = u8::from(subject_deployment.is_some())
-        | u8::from(previous_deployment.is_some()) << 1
-        | u8::from(snapshot.is_some()) << 2
-        | u8::from(changes_value.is_some()) << 3;
+        | (u8::from(previous_deployment.is_some()) << 1)
+        | (u8::from(snapshot.is_some()) << 2)
+        | (u8::from(changes_value.is_some()) << 3);
     if !comparison_shape_matches(status, reason, shape) {
         return Err(invalid_response());
     }
