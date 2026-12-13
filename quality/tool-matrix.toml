@@ -116,17 +116,17 @@ id = "npm-packaging"
 risk = "npm packages that run install scripts or install the wrong binary"
 tool = "Node.js and npm (packaging tests and trusted publishing, not quality tools)"
 version = "26.15.0"
-pins = [".github/workflows/ci.yml::node-version: \"@VERSION@\"", ".github/npm/package.json::\"npm\": \"12.2.3\"", ".github/workflows/publish-npm-trusted.yml::node-version: \"@VERSION@\""]
+pins = [".github/workflows/ci.yml::node-version: \"@VERSION@\"", ".github/workflows/publish-npm-trusted.yml::node-version: \"@VERSION@\""]
 uses = ["actions/setup-node"]
-commands = ["npm", "npm ci", "npm publish", "npm view", "npx", "node", "scripts/npm-lock-tarballs.sh", "scripts/test-npm-lock-tarballs.sh", "node_modules/.bin/logbrew"]
+commands = ["npm", "npm ci", "npm publish", "npm view", "npx", "scripts/npm-lock-tarballs.sh", "scripts/test-npm-lock-tarballs.sh", "node_modules/.bin/logbrew"]
 runs_in = "CI npm-install jobs on Linux, macOS, and Windows; npm trusted publishing"
 config = "scripts/npm-packages.sh"
 conflicts = "npm here installs and publishes the release; it does not check code"
 exceptions = "none"
 runtime = "install step: Linux arm64 max 8 s, macOS max 8 s (n=45 each); npm self-update once took 246 s on macOS"
-findings = "recheck 2026-12-12: moved from 24.22.3 to 26.15.0, the Node.js 26 LTS security release of 2026-12-07; npm 12.2.3 is still the latest npm and supports Node.js 26. 2026-11-23: the npm-install jobs ran 3 npm install commands that no lockfile pinned; npm ci now installs npm from .github/npm/package-lock.json and the packed packages from a lockfile that pins their sha512 (scripts/test-npm-lock-tarballs.sh proves npm ci refuses other bytes). npm ci refuses --global, so the job runs the node_modules/.bin launcher that a global install also makes"
+findings = "recheck 2026-12-13: npm-install now uses the npm 11.21.3 bundled with Node.js 26.15.0 LTS, matching publish-npm-trusted.yml, and removes .github/npm/package-lock.json. 2026-11-23: the npm-install jobs now install the packed packages from a lockfile that pins their sha512 (scripts/test-npm-lock-tarballs.sh proves npm ci refuses other bytes). npm ci refuses --global, so the job runs the node_modules/.bin launcher that a global install also makes"
 replaces = "none"
-checked = 2026-12-12
+checked = 2026-12-13
 
 [[tool]]
 id = "repository-tests"
