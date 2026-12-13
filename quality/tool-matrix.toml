@@ -26,9 +26,9 @@ config = "Cargo.toml [lints]"
 conflicts = "a floating toolchain can change results without a commit; pinning it is an open question"
 exceptions = "none"
 runtime = "check step: push n=38, max 73 s; pull request n=50, max 107 s; p99 unsupported"
-findings = "unknown: failures are fixed before merge and not recorded; recheck 2026-11-19: stable is 1.100.0, and main CI passed with it"
+findings = "unknown: failures are fixed before merge and not recorded; recheck 2026-12-13: stable is 1.100.1, and main CI passed with it on Linux, macOS, and Windows"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-12-13
 
 [[tool]]
 id = "clippy"
@@ -42,9 +42,9 @@ config = "Cargo.toml [lints]; every warning fails"
 conflicts = "the nursery lint redundant_pub_crate asks for the opposite of rustc's unreachable_pub on items shared by private sibling modules (rust-clippy#5369)"
 exceptions = "redundant_pub_crate is allowed in Cargo.toml [lints] because of that conflict; no inline suppressions"
 runtime = "inside the check step (see rust)"
-findings = "lints are fixed before merge; until 2026-10-23 test targets skipped clippy, and a seeded vec.get(0) in a test now fails the gate; recheck 2026-11-23: stable 1.100.0 ships the current Clippy, main CI passed with it, and rust-clippy#5369 is still open, so the redundant_pub_crate allow stays"
+findings = "lints are fixed before merge; until 2026-10-23 test targets skipped clippy, and a seeded vec.get(0) in a test now fails the gate; recheck 2026-12-13: stable 1.100.1 ships the current Clippy, main CI passed with it, and rust-clippy#5369 is still open, so the redundant_pub_crate allow stays"
 replaces = "a separate cargo clippy build"
-checked = 2026-11-23
+checked = 2026-12-13
 
 [[tool]]
 id = "rustfmt"
@@ -58,9 +58,9 @@ config = "defaults; cargo fmt --all -- --check"
 conflicts = "none known"
 exceptions = "none"
 runtime = "inside the check step (see rust)"
-findings = "unknown: formatting is fixed before merge"
+findings = "unknown: formatting is fixed before merge; recheck 2026-12-13: stable 1.100.1 ships the current rustfmt, and main CI passed with it"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-12-13
 
 [[tool]]
 id = "cargo-audit"
@@ -75,9 +75,9 @@ config = ".cargo/audit.toml; the daily scan adds --deny warnings, so unsound, un
 conflicts = "none known"
 exceptions = "RUSTSEC-2026-0381 (webpki-roots 0.26.11 re-exports 1.x; .cargo/audit.toml)"
 runtime = "inside the check step; installing it takes at most 4 s (n=50)"
-findings = "seeded 2026-10-25: a throwaway branch pinning base64 0.5.1 failed with RUSTSEC-2017-0004 and opened issue #392 (run 40185022571; branch deleted); local run on main 2026-10-25: RUSTSEC-2026-0386 (tokio 1.53.2, unsound), a warning the check job allows; 2026-11-25: cargo-audit 0.23.0 (rustsec 0.34) on main: 0 vulnerabilities, and 0 warnings with --deny warnings; RUSTSEC-2026-0381 stays because tokio-tungstenite 0.30.0, the newest release, still requires webpki-roots ^0.26"
+findings = "seeded 2026-10-25: a throwaway branch pinning base64 0.5.1 failed with RUSTSEC-2017-0004 and opened issue #392 (run 40185022571; branch deleted); local run on main 2026-10-25: RUSTSEC-2026-0386 (tokio 1.53.2, unsound), a warning the check job allows; 2026-12-13: cargo-audit 0.23.0 is still the latest release, and the daily scan of 2026-12-12 with --deny warnings passed on 169 crates against 1,641 advisories; RUSTSEC-2026-0381 stays because tokio-tungstenite 0.30.0, the newest release, still requires webpki-roots ^0.26"
 replaces = "none"
-checked = 2026-11-25
+checked = 2026-12-13
 
 [[tool]]
 id = "cargo-dist"
@@ -91,9 +91,9 @@ config = "dist-workspace.toml"
 conflicts = "release.yml is maintained in this repository (allow-dirty = [\"ci\"]), so dist generate refuses to rewrite it; an upgrade ports the generator's own diff by hand. 0.34.0 also emits the self-repository syntax ($/) for local reusable workflows; release.yml keeps ./ for now"
 exceptions = "none"
 runtime = "release jobs; see the Release workflow runs"
-findings = "recheck 2026-11-19: dist plan lists the same 18 artifacts with 0.32.0 and 0.34.0, and 0.34.0 now picks macos-15 for aarch64-apple-darwin, matching the runner release.yml already pins; no published advisories. 2026-11-23: the release jobs ran the 0.34.0 installer script through curl | sh; scripts/install-dist.sh now installs the release archive only when its sha256 matches the pinned hash, and scripts/test-install-dist.sh proves that it refuses another archive"
+findings = "recheck 2026-11-19: dist plan lists the same 18 artifacts with 0.32.0 and 0.34.0, and 0.34.0 now picks macos-15 for aarch64-apple-darwin, matching the runner release.yml already pins; no published advisories. 2026-11-23: the release jobs ran the 0.34.0 installer script through curl | sh; scripts/install-dist.sh now installs the release archive only when its sha256 matches the pinned hash, and scripts/test-install-dist.sh proves that it refuses another archive. 2026-12-13: 0.34.0 is still the latest release, all 5 pinned archive hashes match its release assets, and no advisory names cargo-dist"
 replaces = "none"
-checked = 2026-11-23
+checked = 2026-12-13
 
 [[tool]]
 id = "homebrew-formula-audit"
@@ -107,9 +107,9 @@ config = "scripts/prepare-homebrew-formula.rb"
 conflicts = "none known"
 exceptions = "the first audit pass may fix the formula; the second must pass"
 runtime = "release jobs; see the Release workflow runs"
-findings = "unknown: no recorded finding"
+findings = "2026-12-13: the formula job of the v0.1.99 release (2026-12-03) passed; no audit finding is recorded"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-12-13
 
 [[tool]]
 id = "npm-packaging"
@@ -156,9 +156,9 @@ config = "scripts/public-guard.toml"
 conflicts = "none known"
 exceptions = "false positives are fixed in their own pull request"
 runtime = "see the Public guard workflow runs"
-findings = "unknown: findings are fixed before merge"
+findings = "unknown: findings are fixed before merge; 2026-12-13: gitleaks 8.30.1 is still the latest release, both pinned archive hashes match its release assets, and no advisory names it"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-12-13
 
 [[tool]]
 id = "container-image"
@@ -205,9 +205,9 @@ config = "release.yml, publish-*.yml"
 conflicts = "none known"
 exceptions = "none"
 runtime = "release jobs; see the Release workflow runs"
-findings = "not a check; supply-chain pins"
+findings = "not a check; supply-chain pins; 2026-12-13: attest-build-provenance v4.2.2, download-artifact v8.0.2, upload-artifact v7.0.2, crates-io-auth-action v1.0.6, and checkout v7.0.1 are the latest releases, each pinned commit matches its tag, and no advisory affects these versions"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-12-13
 
 [[tool]]
 id = "tool-matrix"
@@ -220,10 +220,10 @@ runs_in = "CI check job (scripts/check-all.sh)"
 config = "this file"
 conflicts = "reads commands with a small shell reader; a command built at run time is invisible to it"
 exceptions = "none"
-runtime = "new; record from CI runs at the next check"
-findings = "seeded: an unlisted command, a changed pin, a changed action commit, a stale or future date, and a missing field each fail"
+runtime = "inside the check step; local run on 2026-12-13: check 1.4 s, seeded tests 21.8 s (n=1, p99 unsupported)"
+findings = "seeded: an unlisted command, a changed pin, a changed action commit, a stale or future date, and a missing field each fail; 2026-12-13: the seeded tests pass, and this file passes with 0 warnings"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-12-13
 
 [[tool]]
 id = "dependabot-coverage"
@@ -236,10 +236,10 @@ runs_in = "CI check job (scripts/check-all.sh)"
 config = ".github/dependabot.yml"
 conflicts = "reads a YAML subset with a small awk reader; a glob in `directories` fails, so every directory is listed"
 exceptions = "none"
-runtime = "new; record from CI runs at the next check"
-findings = "seeded: an unlisted manifest directory, an unlisted Cargo workspace root, a listed directory without a manifest, a glob, a second entry for one ecosystem, a weekly schedule, a missing cooldown, and ungrouped updates each fail"
+runtime = "inside the check step; local run on 2026-12-13: check under 0.1 s, seeded tests 0.7 s (n=1, p99 unsupported)"
+findings = "seeded: an unlisted manifest directory, an unlisted Cargo workspace root, a listed directory without a manifest, a glob, a second entry for one ecosystem, a weekly schedule, a missing cooldown, and ungrouped updates each fail; 2026-12-13: the seeded tests pass, and .github/dependabot.yml covers every manifest"
 replaces = "none"
-checked = 2026-11-21
+checked = 2026-12-13
 
 [[tool]]
 id = "suppressions"
@@ -269,25 +269,25 @@ config = "publish_results: true; results go to the OpenSSF API and to code scann
 conflicts = "none known"
 exceptions = "none"
 runtime = "scorecard job, the last 15 successful runs: max 47 s; p99 unsupported"
-findings = "2026-11-25: score 7.5 of 10 (Scorecard v5.7.0 on main, 2026-11-24). Vulnerabilities 8: npm 12.2.3, which the npm-install jobs install, bundles glob 13.0.6 (GHSA-3g3m-2fjr-6pw4) and minimatch 10.2.5 (GHSA-g3hv-75wg-m249) (#485). Signed-Releases 0: release archives have SHA-256 files but no signature or provenance (#486). Code-Review 0 and Contributors 0 (one maintainer merges without review); Branch-Protection 4; CII-Best-Practices 0 (no badge)"
+findings = "2026-12-13: score 7.4 of 10 (Scorecard v5.7.0 on main, 2026-12-13). Vulnerabilities 0: npm 12.2.3, still the latest npm and installed by the npm-install jobs, bundles glob 13.0.6, minimatch 10.2.5, and tar 7.5.22, with 28 advisories in all (3 glob, 2 minimatch, 23 tar; 2 on 2026-11-25) (#485). Signed-Releases 6: 3 of the last 5 releases are immutable, and none has signed artifacts. CII-Best-Practices 2 (badge in progress); Code-Review 0 and Contributors 0 (one maintainer merges without review); Branch-Protection 4. scorecard-action v2.6.0 is the latest release; codeql-action v4.39.6 (2026-12-09) is inside the 7-day cooldown, so v4.39.5 stays"
 replaces = "none"
-checked = 2026-11-25
+checked = 2026-12-13
 
 [[tool]]
 id = "zizmor"
 risk = "GitHub Actions workflows, actions, and Dependabot settings that an attacker can turn against the repository: template injection, broad token permissions, persisted credentials, dangerous triggers, cache poisoning, and unpinned or known-vulnerable actions"
 tool = "zizmor through zizmorcore/zizmor-action"
-version = "1.32.0"
+version = "1.33.1"
 unpinned = "the zizmor workflow pins zizmorcore/zizmor-action to a commit with a version comment; that commit's lock file pins zizmor by version and wheel hashes, so a Dependabot update of the action updates zizmor"
 uses = ["zizmorcore/zizmor-action"]
 runs_in = "zizmor workflow: every pull request and push to main"
 config = ".github/zizmor.yml; regular persona with online audits; every finding fails the run"
 conflicts = "none known"
 exceptions = ".github/zizmor.yml gives each reason: dangerous-triggers in public-guard.yml and public-text-guard.yml (the guard needs the term list on fork pull requests and never runs their content); dangerous-triggers in rerun-unstarted.yml (it reruns CI jobs on main that never started and checks out nothing); self-repository in release.yml (actionlint 1.7.12 rejects the $/ form of a reusable workflow call); github-env and adhoc-packages in action.yml (the action installs the CLI version the caller picks and puts it on PATH)"
-runtime = "not yet recorded; the workflow is new"
-findings = "2026-11-21 before: 21 (3 dangerous-triggers, 3 dependabot-cooldown, 3 ref-version-mismatch, 2 secrets-inherit, 2 self-repository, 4 adhoc-packages, 1 template-injection, 1 cache-poisoning, 1 github-env, 1 artipacked); after: 0, with 10 ignored; a seeded workflow with template injection and an unpinned action fails the run. 2026-11-23: 7 ignored, since the npm-install job installs through npm ci. 2026-12-07: 8 ignored, with the workflow_run trigger of rerun-unstarted.yml"
+runtime = "audit step: push n=17, max 8 s; pull request n=23, max 8 s; p99 unsupported"
+findings = "2026-11-21 before: 21 (3 dangerous-triggers, 3 dependabot-cooldown, 3 ref-version-mismatch, 2 secrets-inherit, 2 self-repository, 4 adhoc-packages, 1 template-injection, 1 cache-poisoning, 1 github-env, 1 artipacked); after: 0, with 10 ignored; a seeded workflow with template injection and an unpinned action fails the run. 2026-11-23: 7 ignored, since the npm-install job installs through npm ci. 2026-12-07: 8 ignored, with the workflow_run trigger of rerun-unstarted.yml. 2026-12-13: zizmor-action v0.9.2 installs zizmor 1.33.1, whose wheel hashes match PyPI; 0 findings with online audits, 10 ignored (release.yml now calls 4 local reusable workflows), and the new dangerous-checkout audit finds nothing"
 replaces = "none"
-checked = 2026-11-21
+checked = 2026-12-13
 
 [[tool]]
 id = "fuzzing"
@@ -300,7 +300,7 @@ runs_in = "Fuzz workflow: every pull request (changed code) and push to main (ev
 config = ".clusterfuzzlite/ and fuzz/; the image pins its Rust nightly"
 conflicts = "none known"
 exceptions = "none"
-runtime = "not yet recorded; the workflow is new"
-findings = "2026-11-23: each target ran 300 s on a local build before the workflow landed; see the pull request that added it"
+runtime = "build step: push n=19, max 262 s; pull request n=21, max 244 s; fuzz step: push n=19, max 334 s; pull request n=21, max 322 s; p99 unsupported"
+findings = "2026-11-23: each target ran 300 s on a local build before the workflow landed; see the pull request that added it. 2026-12-13: build_fuzzers v1 still resolves to the pinned commit; 38 of the last 40 runs passed, 1 was cancelled, and 1 failed to build on a rustls deprecation in Dependabot pull request #563, which merged after the fix"
 replaces = "none"
-checked = 2026-11-23
+checked = 2026-12-13
