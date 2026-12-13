@@ -1,13 +1,5 @@
 //! Strict repository catalog and bounded component-discovery output.
 
-#![cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "private wire fields mirror the validated public API contract"
-    )
-)]
-
 use std::collections::BTreeSet;
 
 use crate::auth::AuthCredential;

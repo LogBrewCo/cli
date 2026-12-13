@@ -37,7 +37,7 @@ RUSTFLAGS="-C instrument-coverage -Z coverage-options=branch --cap-lints warn" \
 bin=$CARGO_TARGET_DIR/debug/logbrew real=$CARGO_TARGET_DIR/debug/logbrew.real
 mv "$bin" "$real"
 trap 'rm -f "$bin"; mv "$real" "$bin"' EXIT
-printf '#!/bin/bash\nexport LLVM_PROFILE_FILE="%s/cli/$PPID/%%p-%%m.profraw"\nexec "%s" "$@"\n' "$out" "$real" >"$bin"
+printf '#!/bin/bash\nexport LLVM_PROFILE_FILE="%s/cli/%s/%%p-%%m.profraw"\nexec "%s" "$@"\n' "$out" "\$PPID" "$real" >"$bin"
 chmod +x "$bin"
 { echo "$real"; awk '{print "-object"; print}' "$out/exes"; } >"$out/objects"
 rm -rf "$out/profiles" "$out/cli" "$out/tests" && mkdir -p "$out/profiles" "$out/cli" "$out/tests"

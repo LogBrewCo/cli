@@ -6,9 +6,15 @@ cd "$ROOT_DIR"
 
 REPO="${LOGBREW_RELEASE_REPO:-LogBrewCo/cli}"
 HOMEBREW_TAP_REPO="${LOGBREW_HOMEBREW_TAP_REPO:-LogBrewCo/homebrew-tap}"
+WORKFLOWS_DIR="${LOGBREW_RELEASE_WORKFLOWS_DIR:-.github/workflows}"
 TAG="${1:-}"
 REQUIRED_SECRETS=(
   HOMEBREW_TAP_TOKEN
+)
+RELEASE_ENV_WORKFLOWS=(
+  publish-homebrew-tap.yml
+  publish-docker-hub.yml
+  publish-snap-store.yml
 )
 REQUIRED_STATUS_CHECKS=(
   check
@@ -29,9 +35,9 @@ fail() {
 
 fail_missing_secrets() {
   printf 'Release preflight failed: missing GitHub Actions secret names: %s\n' "$*" >&2
-  printf 'Next: add the missing repository secret names in GitHub Actions secrets before tagging:\n' >&2
+  printf 'Next: add the missing release environment secret names in GitHub Actions before tagging:\n' >&2
   for secret in "$@"; do
-    printf "  gh secret set %s --repo %s --body '<token-value>'\n" "$secret" "$REPO" >&2
+    printf "  gh secret set %s --repo %s --env release --body '<token-value>'\n" "$secret" "$REPO" >&2
   done
   printf 'Then rerun %s %s before pushing a release tag.\n' "$0" "${TAG:-v<version>}" >&2
   exit 1
@@ -280,6 +286,41 @@ check_required_workflows_active() {
   done
 }
 
+check_release_environment_workflows() {
+  local workflow
+  local workflow_path
+
+  for workflow in "${RELEASE_ENV_WORKFLOWS[@]}"; do
+    workflow_path="${WORKFLOWS_DIR}/${workflow}"
+    [[ -f "$workflow_path" ]] || fail "release publish workflow ${workflow} is missing"
+    if ! awk '
+      /^  [a-zA-Z0-9_-]+:$/ { job = $1 }
+      /^    environment: release$/ {
+        if (job == "publish:") {
+          found = 1
+        } else {
+          unexpected = 1
+        }
+      }
+      END { exit(found && !unexpected ? 0 : 1) }
+    ' "$workflow_path"; then
+      fail "publish job in ${workflow} must target environment: release"
+    fi
+  done
+}
+
+check_release_environment() {
+  local metadata
+
+  if ! metadata="$(gh api "repos/${REPO}/environments/release")"; then
+    fail "GitHub Actions environment release is missing"
+  fi
+
+  if ! jq -e '.deployment_branch_policy.custom_branch_policies == true or .deployment_branch_policy.protected_branches == true' <<<"$metadata" >/dev/null; then
+    fail "GitHub Actions environment release must restrict deployment branches or tags"
+  fi
+}
+
 check_dependency_advisories() {
   if ! cargo audit; then
     fail_audit
@@ -348,11 +389,17 @@ done
 check_homebrew_tap_available "$HOMEBREW_TAP_REPO"
 check_main_branch_protection
 check_required_workflows_active
+check_release_environment_workflows
+check_release_environment
 check_dependency_advisories
 
-secret_names="$(
+repo_secret_names="$(
   gh secret list --repo "$REPO" --app actions --json name --jq '.[].name'
 )"
+env_secret_names="$(
+  gh secret list --repo "$REPO" --env release --json name --jq '.[].name'
+)"
+secret_names="$(printf '%s\n%s\n' "$repo_secret_names" "$env_secret_names")"
 missing_secrets=()
 for secret in "${REQUIRED_SECRETS[@]}"; do
   if ! grep -Fxq "$secret" <<<"$secret_names"; then

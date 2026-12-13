@@ -99,13 +99,6 @@ pub(super) fn parse_compare(args: &[String], env: &CliEnvironment) -> Result<Com
 }
 
 /// Partially parsed flags before required-value and cross-segment validation.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "fields directly represent the closed analytics comparison grammar"
-    )
-)]
 #[derive(Default)]
 struct ParsedCompareFlags {
     scope: ScopeFlags,

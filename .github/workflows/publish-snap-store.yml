@@ -56,13 +56,55 @@ jobs:
         run: |
           sudo snap install --dangerous "logbrew_${VERSION}_${ARCH}.snap"
           [[ "$(/snap/bin/logbrew --version)" == "logbrew $VERSION" ]]
-      - name: Upload to the Snap Store stable channel
+      - name: Upload built snap artifact
         if: ${{ inputs.publish }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snap-${{ matrix.arch }}
+          path: logbrew_${{ env.VERSION }}_${{ matrix.arch }}.snap
+          if-no-files-found: error
+
+  publish:
+    needs: snap
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 15
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - name: Check the Snap Store secret
+        id: secrets
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
         run: |
-          if [[ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]]; then
-            printf '::notice title=Snap Store publish skipped::Add the SNAPCRAFT_STORE_CREDENTIALS repository secret to publish the logbrew snap.\n'
-            exit 0
+          if [[ -n "$SNAPCRAFT_STORE_CREDENTIALS" ]]; then
+            printf 'ready=true\n' >> "$GITHUB_OUTPUT"
+          else
+            printf '::notice title=Snap Store publish skipped::Add the SNAPCRAFT_STORE_CREDENTIALS release environment secret to publish the logbrew snap.\n'
           fi
-          snapcraft upload --release=stable "logbrew_${VERSION}_${ARCH}.snap"
+      - name: Download built snaps
+        if: ${{ steps.secrets.outputs.ready == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: snap-*
+          path: snaps/
+          merge-multiple: true
+      - name: Install Snapcraft
+        if: ${{ steps.secrets.outputs.ready == 'true' }}
+        run: sudo snap install snapcraft --classic --channel=9.x/stable
+      - name: Upload to the Snap Store stable channel
+        if: ${{ steps.secrets.outputs.ready == 'true' }}
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: |
+          set -euo pipefail
+          expected_version="${RELEASE_TAG#v}"
+          [[ -n "$expected_version" ]] || exit 1
+          mapfile -t snaps < <(find snaps -maxdepth 1 -type f -name '*.snap' -print)
+          [[ "${#snaps[@]}" -eq 2 ]] || exit 1
+          for arch in amd64 arm64; do
+            snap_file="snaps/logbrew_${expected_version}_${arch}.snap"
+            [[ -f "$snap_file" && ! -L "$snap_file" ]] || exit 1
+            snapcraft upload --release=stable "$snap_file"
+          done

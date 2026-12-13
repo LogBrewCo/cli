@@ -1,0 +1,10 @@
+toml-version = "v1.0.0"
+
+[files]
+include = ["**/*.toml"]
+respect-ignore-files = true
+
+[lint.rules]
+dotted-keys-out-of-order = "off"
+key-empty = "error"
+tables-out-of-order = "off"

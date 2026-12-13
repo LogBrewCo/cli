@@ -200,13 +200,6 @@ impl Grammar {
 }
 
 /// Shared project, time, deployment, and output flags for analytics commands.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "fields directly represent the shared analytics grammar"
-    )
-)]
 #[derive(Default)]
 struct ScopeFlags {
     project_id: Option<String>,
@@ -293,13 +286,6 @@ impl ScopeFlags {
 }
 
 /// Normalized shared analytics request scope.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "fields mirror normalized analytics request scope"
-    )
-)]
 struct AnalyticsScope {
     project_id: String,
     since: String,
@@ -462,13 +448,6 @@ fn parse_path_flags(flags: &[String]) -> Result<ParsedPathFlags, CliError> {
 }
 
 /// Partially parsed flags before required-value and shape validation.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "fields directly represent the closed analytics path grammar"
-    )
-)]
 struct ParsedPathFlags {
     scope: ScopeFlags,
     anchor_kind: Option<String>,

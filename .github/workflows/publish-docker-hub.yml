@@ -55,6 +55,7 @@ jobs:
     needs: image
     if: ${{ inputs.publish }}
     runs-on: ubuntu-24.04
+    environment: release
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
@@ -69,7 +70,7 @@ jobs:
           if [[ -n "$DOCKERHUB_USERNAME" && -n "$DOCKERHUB_TOKEN" ]]; then
             printf 'ready=true\n' >> "$GITHUB_OUTPUT"
           else
-            printf '::notice title=Docker Hub publish skipped::Add the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN repository secrets to publish logbrew/cli.\n'
+            printf '::notice title=Docker Hub publish skipped::Add the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN release environment secrets to publish logbrew/cli.\n'
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ steps.secrets.outputs.ready == 'true' }}

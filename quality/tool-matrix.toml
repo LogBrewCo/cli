@@ -11,7 +11,7 @@
 # workflows hold each pin (a full commit and a version comment).
 
 gates = ["scripts/check-all.sh"]
-utilities = ["[[", "awk", "basename", "bash", "cat", "cd", "cmp", "command", "continue", "cp", "curl", "cut", "dirname", "echo", "exit", "export", "find", "gh", "git", "grep", "jq", "mapfile", "mkdir", "mktemp", "openssl", "printf", "rmdir", "sed", "set", "sh", "sleep", "sudo", "tail", "tar", "tee", "tr", "trap", "true", "uname", "unzip", "wait", "xargs"]
+utilities = ["[[", "awk", "basename", "bash", "cat", "cd", "cmp", "command", "continue", "cp", "curl", "cut", "dirname", "echo", "exit", "export", "find", "gh", "git", "grep", "jq", "mapfile", "mkdir", "mktemp", "openssl", "printf", "read", "rmdir", "sed", "set", "sh", "sleep", "sudo", "tail", "tar", "tee", "tr", "trap", "true", "uname", "unzip", "wait", "xargs"]
 
 [[tool]]
 id = "rust"
@@ -32,17 +32,17 @@ checked = 2026-12-13
 
 [[tool]]
 id = "clippy"
-risk = "Rust correctness, suspicious, complexity, performance, and style lints"
+risk = "Rust correctness, suspicious, security, escape-hatch, and performance lints (zero stylistic or taste lints)"
 tool = "Clippy (through clippy-driver as the workspace wrapper)"
 version = "stable"
 unpinned = "ships with the stable toolchain (see rust)"
 commands = ["clippy-driver"]
 runs_in = "CI check job: scripts/check-all.sh compiles every target once with clippy-driver"
-config = "Cargo.toml [lints]; every warning fails"
-conflicts = "the nursery lint redundant_pub_crate asks for the opposite of rustc's unreachable_pub on items shared by private sibling modules (rust-clippy#5369)"
-exceptions = "redundant_pub_crate is allowed in Cargo.toml [lints] because of that conflict; no inline suppressions"
+config = "Cargo.toml [lints]; correctness, suspicious, perf, and explicit non-stylistic rules denied with style and complexity groups off; every warning fails"
+conflicts = "none known"
+exceptions = "none; zero inline suppressions"
 runtime = "inside the check step (see rust)"
-findings = "lints are fixed before merge; until 2026-10-23 test targets skipped clippy, and a seeded vec.get(0) in a test now fails the gate; recheck 2026-12-13: stable 1.100.1 ships the current Clippy, main CI passed with it, and rust-clippy#5369 is still open, so the redundant_pub_crate allow stays"
+findings = "lints are fixed before merge; 2026-12-13: moved from pedantic/nursery/style groups to the non-stylistic ruleset, removed the redundant_pub_crate allow, and removed all 29 cfg_attr(not(test), expect(clippy::missing_docs_in_private_items)) attributes"
 replaces = "a separate cargo clippy build"
 checked = 2026-12-13
 
@@ -183,14 +183,14 @@ tool = "Snapcraft, which packs the snap, and snapd on the runner, which installs
 version = "9.x"
 pins = [".github/workflows/publish-snap-store.yml::snapcraft --classic --channel=@VERSION@/stable"]
 commands = ["snapcraft"]
-runs_in = "Release workflow, every pull request and release tag: packs the snap on amd64 and arm64, installs it, and runs logbrew --version; on a release tag with SNAPCRAFT_STORE_CREDENTIALS set, uploads it to the stable channel"
+runs_in = "Release workflow, every pull request and release tag: packs the snap on amd64 and arm64, installs it, and runs logbrew --version; on a release tag, a separate publish job in environment release uploads both snaps to the stable channel"
 config = "snap/snapcraft.yaml"
 conflicts = "the snap pins a Snapcraft track, not a revision: the Snap Store installs only the newest revision of a channel"
 exceptions = "none"
 runtime = "pull request n=1: snap job amd64 49 s, arm64 38 s; p99 unsupported"
-findings = "2026-12-03: Snapcraft 9.2.2 packed the v0.1.97 binaries on amd64 and arm64, pointed them at the core24 loader, and the installed snap ran logbrew --version; it warned that the snap had no contact and that root could not use the runner user's XDG_RUNTIME_DIR, and both warnings are fixed"
+findings = "2026-12-03: Snapcraft 9.2.2 packed the v0.1.97 binaries on amd64 and arm64, pointed them at the core24 loader, and the installed snap ran logbrew --version; 2026-12-13: split build from upload so only the publish job runs in environment release"
 replaces = "none"
-checked = 2026-12-03
+checked = 2026-12-13
 
 [[tool]]
 id = "release-actions"
@@ -253,9 +253,73 @@ config = "the pattern in scripts/check-suppressions.sh"
 conflicts = "none known"
 exceptions = "none"
 runtime = "part of scripts/check-all.sh in CI check job; local run on 2026-12-12 took 3.4 s (n=1, p99 unsupported)"
-findings = "2026-12-12: 0 suppressions in tracked source files; all 32 seeded tests pass (each suppression form fails with its path and line; a clean repository passes; a directory outside Git fails)"
+findings = "2026-12-13: 0 inline suppressions in tracked source files after removing all 29 cfg_attr(not(test), expect(clippy::missing_docs_in_private_items)) attributes; all seeded tests pass"
 replaces = "none"
-checked = 2026-12-12
+checked = 2026-12-13
+
+[[tool]]
+id = "actionlint"
+risk = "GitHub Actions workflow syntax, expression, context, runner, and inline shell errors"
+tool = "actionlint (native Go)"
+version = "1.7.12"
+pins = ["scripts/install-gate-tools.sh::ACTIONLINT_VERSION=\"@VERSION@\"", "scripts/install-gate-tools.sh::8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"]
+commands = ["actionlint", "scripts/install-gate-tools.sh"]
+runs_in = "CI check job (scripts/check-all.sh)"
+config = "defaults with pinned shellcheck on every workflow under .github/workflows"
+conflicts = "none known"
+exceptions = "none"
+runtime = "inside the check step; local run on 2026-12-13 under 1 s (n=1, p99 unsupported)"
+findings = "2026-12-13: 0 findings across all 15 workflows with actionlint 1.7.12 and shellcheck 0.12.0"
+replaces = "none"
+checked = 2026-12-13
+
+[[tool]]
+id = "shellcheck"
+risk = "shell script quoting, word-splitting, unset variable, and pipeline defects"
+tool = "ShellCheck"
+version = "0.12.0"
+pins = ["scripts/install-gate-tools.sh::SHELLCHECK_VERSION=\"@VERSION@\"", "scripts/install-gate-tools.sh::11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e"]
+commands = ["shellcheck"]
+runs_in = "CI check job (scripts/check-all.sh) on every tracked *.sh script and workflow run: steps via actionlint"
+config = "--external-sources --severity=info (zero style suggestions)"
+conflicts = "none known"
+exceptions = "none"
+runtime = "inside the check step; local run on 2026-12-13 under 2 s (n=1, p99 unsupported)"
+findings = "2026-12-13: fixed SC2016 in scripts/coverage-by-test.sh; 0 findings across all tracked shell scripts"
+replaces = "none"
+checked = 2026-12-13
+
+[[tool]]
+id = "tombi"
+risk = "TOML syntax, duplicate keys, schema, and deprecated key errors across manifests and configs"
+tool = "Tombi CLI (native Rust)"
+version = "1.12.0"
+pins = ["scripts/install-gate-tools.sh::TOMBI_VERSION=\"@VERSION@\"", "scripts/install-gate-tools.sh::54dc0e8041b5e0cf4e8ad51687789a88c251cc478f299899bf0d2a2a7dc9b474"]
+commands = ["tombi"]
+runs_in = "CI check job (scripts/check-all.sh)"
+config = "tombi.toml (non-stylistic: key-empty error, ordering style rules off); tombi lint --offline --quiet --error-on-warnings"
+conflicts = "none known"
+exceptions = "none"
+runtime = "inside the check step; local run on 2026-12-13 under 1 s (n=1, p99 unsupported)"
+findings = "2026-12-13: caught deprecated package.authors in Cargo.toml; 0 findings across all 8 TOML files after removing it"
+replaces = "none"
+checked = 2026-12-13
+
+[[tool]]
+id = "cargo-deny"
+risk = "disallowed dependency licenses, wildcard or duplicate crate versions, and untrusted registries or git sources"
+tool = "cargo-deny (native Rust)"
+version = "0.22.3"
+pins = ["scripts/install-gate-tools.sh::CARGO_DENY_VERSION=\"@VERSION@\"", "scripts/install-gate-tools.sh::f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c"]
+commands = ["cargo-deny"]
+runs_in = "CI check job (scripts/check-all.sh)"
+config = "deny.toml; cargo-deny --locked check --deny warnings bans licenses sources (advisories stay in cargo-audit to avoid duplicate scans)"
+conflicts = "none known"
+exceptions = "deny.toml lists 2 transitive duplicate-version skips and 2 CDLA-Permissive-2.0 root-cert crate exceptions, each with its reason"
+runtime = "inside the check step; local run on 2026-12-13 under 1 s (n=1, p99 unsupported)"
+findings = "2026-12-13: 0 findings across bans, licenses, and sources on Cargo.lock with cargo-deny 0.22.3"
+replaces = "none"
+checked = 2026-12-13
 
 [[tool]]
 id = "openssf-scorecard"

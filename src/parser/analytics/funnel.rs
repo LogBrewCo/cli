@@ -75,13 +75,6 @@ pub(super) fn parse_funnel(args: &[String], env: &CliEnvironment) -> Result<Comm
 }
 
 /// Partially parsed flags before required-value and shape validation.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "fields directly represent the closed analytics funnel grammar"
-    )
-)]
 #[derive(Default)]
 struct ParsedFunnelFlags {
     scope: ScopeFlags,

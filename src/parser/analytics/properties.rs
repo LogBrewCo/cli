@@ -53,13 +53,6 @@ pub(super) fn parse_properties(args: &[String], env: &CliEnvironment) -> Result<
 }
 
 /// Partially parsed flags before required-value and shape validation.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "fields directly represent the closed analytics property grammar"
-    )
-)]
 #[derive(Default)]
 struct ParsedPropertyFlags {
     scope: ScopeFlags,

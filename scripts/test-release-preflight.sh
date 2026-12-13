@@ -166,11 +166,30 @@ case "${1:-} ${2:-}" in
         ;;
     esac
     ;;
+  "api repos/LogBrewCo/cli/environments/release")
+    case "${LOGBREW_TEST_RELEASE_ENV:-restricted}" in
+      restricted)
+        printf '{"name":"release","deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}\n'
+        ;;
+      unrestricted)
+        printf '{"name":"release","deployment_branch_policy":null}\n'
+        ;;
+      missing)
+        exit 1
+        ;;
+      *)
+        printf 'unexpected LOGBREW_TEST_RELEASE_ENV: %s\n' "${LOGBREW_TEST_RELEASE_ENV}" >&2
+        exit 1
+        ;;
+    esac
+    ;;
   "secret list")
-    if [[ "${LOGBREW_TEST_SECRETS:-partial}" == "all" ]]; then
+    if [[ "$*" == *"--env release"* ]]; then
+      if [[ "${LOGBREW_TEST_SECRETS:-partial}" == "all" || "${LOGBREW_TEST_SECRETS:-partial}" == "env" ]]; then
+        printf 'HOMEBREW_TAP_TOKEN\n'
+      fi
+    elif [[ "${LOGBREW_TEST_SECRETS:-partial}" == "repo" ]]; then
       printf 'HOMEBREW_TAP_TOKEN\n'
-    else
-      printf ''
     fi
     ;;
   "run list")
@@ -275,8 +294,8 @@ fi
 
 expected_lines=(
   "Release preflight failed: missing GitHub Actions secret names: HOMEBREW_TAP_TOKEN"
-  "Next: add the missing repository secret names in GitHub Actions secrets before tagging:"
-  "gh secret set HOMEBREW_TAP_TOKEN --repo LogBrewCo/cli --body '<token-value>'"
+  "Next: add the missing release environment secret names in GitHub Actions before tagging:"
+  "gh secret set HOMEBREW_TAP_TOKEN --repo LogBrewCo/cli --env release --body '<token-value>'"
 )
 
 for line in "${expected_lines[@]}"; do
@@ -447,6 +466,37 @@ fi
 if ! grep -Fq "Next: run gh workflow run release.yml --repo LogBrewCo/cli --ref main" "$output_file"; then
   printf 'expected release preflight to explain the missing release prebuild\n' >&2
   printf 'actual output:\n' >&2
+  cat "$output_file" >&2
+  exit 1
+fi
+
+: >"$output_file"
+if LOGBREW_TEST_SECRETS=all LOGBREW_TEST_RELEASE_ENV=unrestricted PATH="$tmp_dir:$PATH" bash scripts/release-preflight.sh v0.1.0 >"$output_file" 2>&1; then
+  printf 'expected release preflight to fail when release environment lacks branch policy\n' >&2
+  cat "$output_file" >&2
+  exit 1
+fi
+
+if ! grep -Fq "Release preflight failed: GitHub Actions environment release must restrict deployment branches or tags" "$output_file"; then
+  printf 'expected release preflight to explain missing release environment policy\n' >&2
+  cat "$output_file" >&2
+  exit 1
+fi
+
+bad_workflows="$tmp_dir/workflows"
+mkdir -p "$bad_workflows"
+cp .github/workflows/publish-homebrew-tap.yml .github/workflows/publish-docker-hub.yml .github/workflows/publish-snap-store.yml "$bad_workflows/"
+grep -v '^    environment: release$' .github/workflows/publish-snap-store.yml >"$bad_workflows/publish-snap-store.yml"
+
+: >"$output_file"
+if LOGBREW_TEST_SECRETS=all LOGBREW_RELEASE_WORKFLOWS_DIR="$bad_workflows" PATH="$tmp_dir:$PATH" bash scripts/release-preflight.sh v0.1.0 >"$output_file" 2>&1; then
+  printf 'expected release preflight to fail when publish workflow lacks environment: release\n' >&2
+  cat "$output_file" >&2
+  exit 1
+fi
+
+if ! grep -Fq "Release preflight failed: publish job in publish-snap-store.yml must target environment: release" "$output_file"; then
+  printf 'expected release preflight to explain missing publish workflow release environment\n' >&2
   cat "$output_file" >&2
   exit 1
 fi

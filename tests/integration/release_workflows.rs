@@ -2,6 +2,8 @@ const RELEASE: &str = include_str!("../../.github/workflows/release.yml");
 const CRATES: &str = include_str!("../../.github/workflows/publish-crates.yml");
 const NPM: &str = include_str!("../../.github/workflows/publish-npm-trusted.yml");
 const HOMEBREW: &str = include_str!("../../.github/workflows/publish-homebrew-tap.yml");
+const DOCKER: &str = include_str!("../../.github/workflows/publish-docker-hub.yml");
+const SNAP: &str = include_str!("../../.github/workflows/publish-snap-store.yml");
 const PUBLISH_BOUNDARY: &str = include_str!("../../scripts/validate-publish-boundary.sh");
 const CARGO: &str = include_str!("../../Cargo.toml");
 const DIST: &str = include_str!("../../dist-workspace.toml");
@@ -160,6 +162,7 @@ fn publication_requires_verified_source_and_single_upload() {
     for required in [
         "  workflow_dispatch:",
         "permissions:\n  actions: read\n  contents: read",
+        "  publish:\n    runs-on: ubuntu-latest\n    environment: release",
         "persist-credentials: false",
         "persist-credentials: true",
         "token: ${{ secrets.HOMEBREW_TAP_TOKEN }}",
@@ -169,6 +172,41 @@ fn publication_requires_verified_source_and_single_upload() {
         "set -euo pipefail",
     ] {
         assert!(HOMEBREW.contains(required), "missing {required}");
+    }
+    assert_eq!(HOMEBREW.matches("environment: release").count(), 1);
+    assert_eq!(DOCKER.matches("environment: release").count(), 1);
+    assert!(ordered(
+        DOCKER,
+        &[
+            "  image:",
+            "  publish:",
+            "    environment: release",
+            "docker login",
+        ]
+    ));
+    assert_eq!(SNAP.matches("environment: release").count(), 1);
+    assert!(ordered(
+        SNAP,
+        &[
+            "  snap:",
+            "uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2",
+            "  publish:",
+            "    needs: snap",
+            "    if: ${{ inputs.publish }}",
+            "    runs-on: ubuntu-24.04",
+            "    environment: release",
+            "uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2",
+            "snapcraft upload --release=stable",
+        ]
+    ));
+    for required in [
+        "publish-homebrew-tap.yml",
+        "publish-docker-hub.yml",
+        "publish-snap-store.yml",
+        "environment: release",
+        "environments/release",
+    ] {
+        assert!(PREFLIGHT.contains(required), "preflight misses {required}");
     }
     assert!(
         ordered(
@@ -191,7 +229,7 @@ fn publication_requires_verified_source_and_single_upload() {
     );
     assert!(!HOMEBREW.contains("\n          brew ") && !HOMEBREW.contains("\n          ruby "));
     assert!(!HOMEBREW.contains("for release in $(") && !HOMEBREW.contains("echo \"$PLAN\""));
-    for source in [RELEASE, CRATES, NPM, HOMEBREW] {
+    for source in [RELEASE, CRATES, NPM, HOMEBREW, DOCKER, SNAP] {
         assert!(!source.contains("pull_request_target") && !source.contains("schedule:"));
     }
 }
