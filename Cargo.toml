@@ -4,6 +4,7 @@ version = "0.1.99"
 edition = "2024"
 rust-version = "1.87"
 description = "Developer-first observability command-line interface"
+authors = ["LogBrewCo"]
 license = "MIT"
 repository = "https://github.com/LogBrewCo/cli"
 homepage = "https://logbrew.co"
