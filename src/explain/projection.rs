@@ -114,7 +114,8 @@ pub(super) fn sensitive_context_tag_key(key: &str) -> bool {
 /// Rejects private, credential-like, or instruction-like strings before JSON echo.
 pub(super) fn sensitive_string(value: &str, key: &str) -> bool {
     let compact = value.trim().to_ascii_lowercase();
-    let safe_route = key.eq_ignore_ascii_case("route")
+    let field = key.rsplit_once('.').map_or(key, |(_, field)| field);
+    let safe_route = field.eq_ignore_ascii_case("route")
         && compact.starts_with('/')
         && !compact.contains('?')
         && !compact.contains('#')

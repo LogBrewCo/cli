@@ -40,7 +40,7 @@ enum Mode<'a> {
         trace_id: Option<&'a str>,
         /// Optional exact span identity.
         span_id: Option<&'a str>,
-        /// Optional captured parent identity.
+        /// Parent identity of the selected envelope; a captured parent must match it.
         parent_span_id: Option<&'a str>,
         /// Whether the selected envelope knows the exact parent.
         bind_parent: bool,
@@ -262,7 +262,7 @@ fn validate_trace(value: Option<&Value>, expected: Expected<'_>) -> Result<bool,
         } => {
             Some(trace_id) != expected_trace
                 || span_id != expected_span
-                || bind_parent && parent_span_id != expected_parent
+                || bind_parent && parent_span_id.is_some() && parent_span_id != expected_parent
         }
         Mode::Action { .. } | Mode::Issue => false,
     };
