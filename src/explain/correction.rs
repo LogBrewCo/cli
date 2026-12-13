@@ -1,13 +1,5 @@
 //! Exact evidence-only verification of one candidate issue correction.
 
-#![cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "fields mirror the exact public correction-verification contract"
-    )
-)]
-
 use serde::Deserialize;
 use serde_json::Value;
 use std::fmt::Write as _;

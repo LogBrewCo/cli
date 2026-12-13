@@ -59,13 +59,6 @@ pub(super) fn parse_overview(args: &[String], env: &CliEnvironment) -> Result<Co
 }
 
 /// Partially parsed flags before required-value and shape validation.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "fields directly represent the closed analytics overview grammar"
-    )
-)]
 #[derive(Default)]
 struct ParsedOverviewFlags {
     scope: ScopeFlags,

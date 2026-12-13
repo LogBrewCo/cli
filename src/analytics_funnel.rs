@@ -1,13 +1,5 @@
 //! Versioned, bounded product-analytics funnel reporting.
 
-#![cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "response fields mirror the exact public analytics contract"
-    )
-)]
-
 use serde::Deserialize;
 
 use crate::analytics_contract::{NextAction, bounded_counts, ratio_matches};

@@ -1,0 +1,39 @@
+[graph]
+all-features = true
+
+[advisories]
+unmaintained = "all"
+ignore = [
+  { id = "RUSTSEC-2026-0381", reason = "webpki-roots 0.26.11 re-exports 1.x; tokio-tungstenite 0.30.0 still requires ^0.26" },
+]
+
+[licenses]
+confidence-threshold = 0.95
+unused-allowed-license = "deny"
+allow = [
+  "Apache-2.0",
+  "BSD-3-Clause",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "Unicode-3.0",
+  "Zlib",
+]
+exceptions = [
+  { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
+  { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
+]
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+skip = [
+  { crate = "base64:0.22", reason = "hyper-util 0.1 requires 0.22 while reqwest 0.13 uses 0.23" },
+  { crate = "syn:2", reason = "upstream proc-macro crates require both the 2.x and 3.x APIs" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

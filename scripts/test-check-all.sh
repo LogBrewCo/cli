@@ -11,7 +11,7 @@ trap 'rm -rf "$output_file" "$stubs"' EXIT
 expect_failure() {
   local path="$1" reason="$2" line
   shift 2
-  if LOGBREW_CHECK_ALL_SELF_TEST=0 PATH="$path" "$BASH" scripts/check-all.sh >"$output_file" 2>&1; then
+  if LOGBREW_CHECK_ALL_SELF_TEST=0 LOGBREW_GATE_TOOLS_DIR="$stubs" PATH="$path" "$BASH" scripts/check-all.sh >"$output_file" 2>&1; then
     printf 'expected check-all to fail when %s\n' "$reason" >&2
     cat "$output_file" >&2
     exit 1
@@ -30,11 +30,11 @@ expect_failure "/usr/bin:/bin" "cargo-audit is missing" \
   "  cargo install cargo-audit --version $(bash scripts/cargo-audit-version.sh) --locked"
 
 # Every tool check-all runs is a stub that passes.
-for tool in bash cargo cargo-audit clippy-driver jq python3 ruby rustc; do
+for tool in actionlint bash cargo cargo-audit cargo-deny clippy-driver jq python3 ruby rustc shellcheck tombi; do
   printf '#!/bin/sh\n' >"$stubs/$tool"
 done
 chmod +x "$stubs"/*
-if ! LOGBREW_CHECK_ALL_SELF_TEST=0 PATH="$stubs:/usr/bin:/bin" "$BASH" scripts/check-all.sh >"$output_file" 2>&1 ||
+if ! LOGBREW_CHECK_ALL_SELF_TEST=0 LOGBREW_GATE_TOOLS_DIR="$stubs" PATH="$stubs:/usr/bin:/bin" "$BASH" scripts/check-all.sh >"$output_file" 2>&1 ||
   grep -q '^Check failed: ' "$output_file"; then
   printf 'expected check-all to pass without a report when every step passes\n' >&2
   cat "$output_file" >&2

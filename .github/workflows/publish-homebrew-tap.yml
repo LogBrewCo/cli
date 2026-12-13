@@ -33,6 +33,7 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    environment: release
     env:
       PLAN: ${{ inputs.plan }}
       RELEASE_TAG: ${{ inputs.release_tag }}

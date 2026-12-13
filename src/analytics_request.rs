@@ -1,13 +1,5 @@
 //! Shared request, response, and exact-body helpers for product analytics.
 
-#![cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "private transport policy names mirror their documented analytics owners"
-    )
-)]
-
 use crate::auth::{AuthCredential, send_authenticated_with_refresh};
 use crate::{CliEnvironment, RuntimeError};
 

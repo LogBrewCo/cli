@@ -49,13 +49,6 @@ struct UsageLimits {
 }
 
 /// Duplicate-aware exact top-level usage shape.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "field names intentionally mirror the validated public JSON contract"
-    )
-)]
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct UsageShape {
@@ -94,13 +87,6 @@ struct UsageShape {
 }
 
 /// Duplicate-aware plan object.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "field names intentionally mirror the validated public JSON contract"
-    )
-)]
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PlanShape {
@@ -111,13 +97,6 @@ struct PlanShape {
 }
 
 /// Duplicate-aware limits object.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "field names intentionally mirror the validated public JSON contract"
-    )
-)]
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LimitsShape {
@@ -132,13 +111,6 @@ struct LimitsShape {
 }
 
 /// Duplicate-aware totals object.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "field names intentionally mirror the validated public JSON contract"
-    )
-)]
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TotalsShape {
@@ -151,13 +123,6 @@ struct TotalsShape {
 }
 
 /// Duplicate-aware usage action object.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "field names intentionally mirror the validated public JSON contract"
-    )
-)]
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct UsageActionShape {
@@ -174,13 +139,6 @@ struct UsageActionShape {
 }
 
 /// Duplicate-aware project breakdown row.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "field names intentionally mirror the validated public JSON contract"
-    )
-)]
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ProjectUsageShape {
@@ -193,13 +151,6 @@ struct ProjectUsageShape {
 }
 
 /// Duplicate-aware stream breakdown row.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "field names intentionally mirror the validated public JSON contract"
-    )
-)]
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StreamUsageShape {

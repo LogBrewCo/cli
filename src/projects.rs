@@ -12,13 +12,6 @@ const RESPONSE_LIMIT: usize = 1024 * 1024;
 const HUMAN_ROW_LIMIT: usize = 100;
 
 /// Duplicate-aware exact project row shape.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "field names intentionally mirror the validated public JSON contract"
-    )
-)]
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ProjectShape {
@@ -55,13 +48,6 @@ struct ProjectShape {
 }
 
 /// Duplicate-aware exact effective-access shape.
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "field names intentionally mirror the validated public JSON contract"
-    )
-)]
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ProjectAccessShape {
