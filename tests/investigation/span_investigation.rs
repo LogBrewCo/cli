@@ -173,6 +173,53 @@ async_test!(baseline_arithmetic_accepts_the_full_safe_integer_range -> Result<()
     Ok(())
 });
 
+async_test!(payload_accepts_route_values_under_dotted_route_keys -> Result<(), Box<dyn std::error::Error>>, {
+    let server = MockServer::start().await?;
+    let mut response = span_response()?;
+    response["payload"]["metadata"]["values"]["http.route"] = serde_json::json!("/v1/events");
+    response["payload"]["metadata"]["included_leaf_count"] = serde_json::json!(3);
+    response["payload"]["included_leaf_count"] = serde_json::json!(11);
+    let captured = response["evidence"]["captured_fields"]
+        .as_array_mut()
+        .ok_or("captured fields fixture")?;
+    captured.push(serde_json::json!("attributes.metadata.http.route"));
+    captured.sort_by(|left, right| left.as_str().cmp(&right.as_str()));
+    mount_response(&server, &response);
+
+    let command = parse_command(span_arguments(true))?;
+    let mut output = Vec::new();
+    execute_command(&command, &authenticated_env(&server), &mut output).await?;
+
+    let actual: serde_json::Value = serde_json::from_slice(output.as_slice())?;
+    assert_eq!(actual, response);
+    Ok(())
+});
+
+async_test!(captured_context_binds_the_parent_only_when_captured -> Result<(), Box<dyn std::error::Error>>, {
+    for (captured_parent, accepted) in [
+        (serde_json::Value::Null, true),
+        (serde_json::json!("2222222222222222"), false),
+    ] {
+        let server = MockServer::start().await?;
+        let mut response = span_response()?;
+        response["context"]["trace"]["parent_span_id"] = captured_parent;
+        mount_response(&server, &response);
+
+        let command = parse_command(span_arguments(true))?;
+        let mut output = Vec::new();
+        let result = execute_command(&command, &authenticated_env(&server), &mut output).await;
+
+        if accepted {
+            result?;
+            assert_eq!(serde_json::from_slice::<serde_json::Value>(&output)?, response);
+        } else {
+            assert!(matches!(result, Err(RuntimeError::ExplainResponseInvalid)));
+            assert_eq!(output, b"");
+        }
+    }
+    Ok(())
+});
+
 async_test!(timeline_offsets_must_match_source_timestamps -> Result<(), Box<dyn std::error::Error>>, {
     for index in 0..8 {
         let server = MockServer::start().await?;
