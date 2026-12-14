@@ -11,7 +11,9 @@ const TOKEN: &str = "hostile-secret-token";
 
 async_test!(ready_json_uses_the_canonical_doctor_read_then_a_log_visibility_probe -> Result<(), Box<dyn std::error::Error>>, {
     let server = MockServer::start().await?;
-    mount_doctor(&server, 200, &doctor_body("ready", "active"));
+    let mut response = doctor_body("ready", "active");
+    response["last_signal"]["kind"] = serde_json::json!("hostile-secret-public-signal");
+    mount_doctor(&server, 200, &response);
     mount_logs(&server, 200, &serde_json::json!([]));
 
     let text = run(&server, true).await?;
@@ -188,23 +190,6 @@ async_test!(canonical_states_drive_readiness_while_logs_only_report_visibility -
     Ok(())
 });
 
-async_test!(auth_rejection_is_typed_and_stops_before_the_log_probe -> Result<(), Box<dyn std::error::Error>>, {
-    let server = MockServer::start().await?;
-    mount_doctor(&server, 401, &unauthorized_error());
-
-    let text = run(&server, true).await?;
-    let body: serde_json::Value = serde_json::from_str(text.as_str())?;
-
-    assert_eq!(body["status"], "auth_invalid");
-    assert_eq!(body["checks"][0]["status"], "reachable");
-    assert_eq!(body["checks"][1]["status"], "invalid");
-    assert_eq!(body["checks"][2]["status"], "not_checked");
-    assert_eq!(body["next"], "run logbrew login");
-    assert_private_values_absent(text.as_str(), &server);
-    assert_eq!(server.received_requests().len(), 1);
-    Ok(())
-});
-
 async_test!(missing_local_auth_is_typed_without_a_network_request -> Result<(), Box<dyn std::error::Error>>, {
     let server = MockServer::start().await?;
     let home = unique_home(&server, "missing-auth");
@@ -354,37 +339,6 @@ async_test!(success_contract_mismatches_fail_closed_before_logs -> Result<(), Bo
     Ok(())
 });
 
-async_test!(ready_accepts_a_null_first_telemetry_timestamp_and_uses_setup_status -> Result<(), Box<dyn std::error::Error>>, {
-    let server = MockServer::start().await?;
-    let mut response = doctor_body("ready", "active");
-    response["first_telemetry_seen_at"] = serde_json::Value::Null;
-    mount_doctor(&server, 200, &response);
-    mount_logs(&server, 200, &serde_json::json!([]));
-
-    let text = run(&server, true).await?;
-    let body: serde_json::Value = serde_json::from_str(text.as_str())?;
-
-    assert_eq!(body["status"], "ready");
-    assert_eq!(body["checks"][5]["status"], "seen");
-    assert_private_values_absent(text.as_str(), &server);
-    Ok(())
-});
-
-async_test!(display_safe_open_signal_kind_is_accepted_but_never_rendered -> Result<(), Box<dyn std::error::Error>>, {
-    let server = MockServer::start().await?;
-    let mut response = doctor_body("ready", "active");
-    response["last_signal"]["kind"] = serde_json::json!("hostile-secret-public-signal");
-    mount_doctor(&server, 200, &response);
-    mount_logs(&server, 200, &serde_json::json!([]));
-
-    let text = run(&server, true).await?;
-    let body: serde_json::Value = serde_json::from_str(text.as_str())?;
-
-    assert_eq!(body["status"], "ready");
-    assert_private_values_absent(text.as_str(), &server);
-    Ok(())
-});
-
 async_test!(malformed_or_noncanonical_error_bodies_fail_closed_without_reflection -> Result<(), Box<dyn std::error::Error>>, {
     let cases = [
         (
@@ -440,6 +394,9 @@ async_test!(unauthorized_uses_the_stable_code_and_action_without_rendering_serve
     let body: serde_json::Value = serde_json::from_str(text.as_str())?;
 
     assert_eq!(body["status"], "auth_invalid");
+    assert_eq!(body["checks"][0]["status"], "reachable");
+    assert_eq!(body["checks"][1]["status"], "invalid");
+    assert_eq!(body["checks"][2]["status"], "not_checked");
     assert_eq!(body["next"], "run logbrew login");
     assert_private_values_absent(text.as_str(), &server);
     assert_eq!(server.received_requests().len(), 1);

@@ -865,6 +865,7 @@ async_test!(support_errors_never_print_raw_backend_bodies_or_sensitive_fields ->
     assert_eq!(body["api_code"], "validation_failed");
     assert_eq!(body["api_error"], "invalid support request");
     assert_eq!(body["next"], "check support command flags and retry");
+    assert_eq!(body["next_action"]["code"], "fix_request");
     for hidden in [
         auth_value.as_str(),
         cookie_value,

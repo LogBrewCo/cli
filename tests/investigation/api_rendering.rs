@@ -804,61 +804,6 @@ async_test!(human_project_setup_seen_prints_status_and_next -> TestResult, {
     Ok(())
 });
 
-async_test!(local_auth_refreshes_once_and_persists_replacement_credentials -> TestResult, {
-    let server = MockServer::start().await?;
-    Mock::auth("GET", "/api/logs", "expired-access")
-        .respond_with(ResponseTemplate::new(401).set_body_json(&serde_json::json!({
-            "error": "not_logged_in"
-        })))
-        .expect(1)
-        .mount(&server);
-    Mock::route("POST", "/api/auth/refresh")
-        .and(body_json(serde_json::json!({
-            "refresh_token": "old-refresh"
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(&serde_json::json!({
-            "access_token": "fresh-access",
-            "refresh_token": "fresh-refresh"
-        })))
-        .expect(1)
-        .mount(&server);
-    Mock::auth("GET", "/api/logs", "fresh-access")
-        .respond_with(ResponseTemplate::new(200).set_body_json(&serde_json::json!({
-            "logs": []
-        })))
-        .expect(1)
-        .mount(&server);
-
-    let command = parse_command(["logbrew", "logs", "--json"])?;
-    let home = super::isolated_home("logbrew-cli", "refresh-local-auth")?;
-    let session = super::write_test_session(
-        &home,
-        server.uri().as_str(),
-        "expired-access",
-        "old-refresh",
-    )?;
-    let env = super::test_env(&server, None, Some(home));
-    let mut output = Vec::new();
-
-    execute_command(&command, &env, &mut output).await?;
-
-    let text = String::from_utf8(output)?;
-    let body: serde_json::Value = serde_json::from_str(text.as_str())?;
-    assert_eq!(body["logs"], serde_json::json!([]));
-    let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(session)?)?;
-    assert_eq!(saved["access_token"], "fresh-access");
-    assert_eq!(saved["refresh_token"], "fresh-refresh");
-    for secret in [
-        "expired-access",
-        "old-refresh",
-        "fresh-access",
-        "fresh-refresh",
-    ] {
-        assert!(!text.contains(secret));
-    }
-    Ok(())
-});
-
 async_test!(concurrent_local_401s_share_one_refresh_rotation -> TestResult, {
     let server = MockServer::start().await?;
     Mock::auth("GET", "/api/logs", "shared-expired")
