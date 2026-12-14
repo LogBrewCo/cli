@@ -368,3 +368,20 @@ runtime = "build step: push n=19, max 262 s; pull request n=21, max 244 s; fuzz 
 findings = "2026-11-23: each target ran 300 s on a local build before the workflow landed; see the pull request that added it. 2026-12-13: build_fuzzers v1 still resolves to the pinned commit; 38 of the last 40 runs passed, 1 was cancelled, and 1 failed to build on a rustls deprecation in Dependabot pull request #563, which merged after the fix"
 replaces = "none"
 checked = 2026-12-13
+
+[[tool]]
+id = "nix"
+risk = "a Nix flake that fails evaluation, fails to build from Cargo.lock, or produces a binary that reports the wrong version"
+tool = "Nix via cachix/install-nix-action"
+version = "pinned in the workflow"
+unpinned = "the Nix workflow pins cachix/install-nix-action to a commit with a version comment; flake.lock pins nixpkgs"
+uses = ["cachix/install-nix-action"]
+commands = ["nix", "result/bin/logbrew"]
+runs_in = "Nix workflow on pull requests and pushes to main touching flake.nix, flake.lock, Cargo.toml, Cargo.lock, src/, tests/, or .github/workflows/nix.yml"
+config = "flake.nix and flake.lock"
+conflicts = "none known"
+exceptions = "none"
+runtime = "not yet measured on GitHub Actions; p99 unsupported"
+findings = "2026-12-14: added root flake.nix and flake.lock using rustPlatform.buildRustPackage with cargoLock.lockFile, pkgs.aws-lc, and versionCheckHook; local nixos/nix build passed nix flake check --all-systems --no-build and produced logbrew 0.1.100; cachix/install-nix-action v32.1.0 resolves to the pinned commit"
+replaces = "none"
+checked = 2026-12-14
