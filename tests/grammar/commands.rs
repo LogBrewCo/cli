@@ -1110,51 +1110,6 @@ fn parses_action_name_shortcut_help_as_actions_help() {
 }
 
 #[test]
-fn parses_read_filter_aliases_for_real_user_terms() {
-    assert_command_path(
-        &[
-            "logbrew",
-            "logs",
-            "--env=production",
-            "--project-id=checkout",
-            "--trace-id=trace_123",
-            "--json",
-        ],
-        read_command(
-            ReadTarget::Logs,
-            ReadOptions {
-                trace: Some("trace_123".to_owned()),
-                project: Some("checkout".to_owned()),
-                environment: Some("production".to_owned()),
-                ..ReadOptions::default()
-            },
-            true,
-        ),
-        "/api/logs?trace_id=trace_123&project_id=checkout&environment=production",
-    );
-
-    assert_command_path(
-        &[
-            "logbrew",
-            "actions",
-            "--distinct-id=user_123",
-            "--env=production",
-            "--json",
-        ],
-        read_command(
-            ReadTarget::Actions,
-            ReadOptions {
-                user: Some("user_123".to_owned()),
-                environment: Some("production".to_owned()),
-                ..ReadOptions::default()
-            },
-            true,
-        ),
-        "/api/telemetry/actions?distinct_id=user_123&environment=production",
-    );
-}
-
-#[test]
 fn parses_common_read_filters_and_paths() {
     for (args, expected, path) in [
         (
@@ -1234,6 +1189,46 @@ fn parses_common_read_filters_and_paths() {
             ),
             "/api/telemetry/traces/trace-123",
         ),
+        (
+            &[
+                "logbrew",
+                "logs",
+                "--env=production",
+                "--project-id=checkout",
+                "--trace-id=trace_123",
+                "--json",
+            ][..],
+            read_command(
+                ReadTarget::Logs,
+                ReadOptions {
+                    trace: Some("trace_123".to_owned()),
+                    project: Some("checkout".to_owned()),
+                    environment: Some("production".to_owned()),
+                    ..ReadOptions::default()
+                },
+                true,
+            ),
+            "/api/logs?trace_id=trace_123&project_id=checkout&environment=production",
+        ),
+        (
+            &[
+                "logbrew",
+                "actions",
+                "--distinct-id=user_123",
+                "--env=production",
+                "--json",
+            ][..],
+            read_command(
+                ReadTarget::Actions,
+                ReadOptions {
+                    user: Some("user_123".to_owned()),
+                    environment: Some("production".to_owned()),
+                    ..ReadOptions::default()
+                },
+                true,
+            ),
+            "/api/telemetry/actions?distinct_id=user_123&environment=production",
+        ),
     ] {
         assert_command_path(args, expected, path);
     }
@@ -1271,10 +1266,6 @@ fn parses_common_normalized_read_paths() {
     ] {
         assert_path(args, path);
     }
-}
-
-#[test]
-fn accepts_legacy_log_level_alias_inputs_as_canonical_filters() {
     for (alias, canonical) in [
         ("trace", "info"),
         ("debug", "info"),

@@ -2,7 +2,7 @@
 
 use super::{TestResult, assert_command, assert_path};
 use logbrew_cli::{
-    CliError, Command, ExplainTarget, IssueOccurrenceSelection, ReadOptions, ReadTarget, SetTarget,
+    Command, ExplainTarget, IssueOccurrenceSelection, ReadOptions, ReadTarget, SetTarget,
     WatchOptions, WatchTarget, parse_command,
 };
 
@@ -258,43 +258,6 @@ fn parses_issue_status_shortcuts_with_scope_and_count() {
 }
 
 #[test]
-fn keeps_filter_words_before_issue_status_shortcuts_recoverable() -> TestResult {
-    let error = parse_command(["logbrew", "issues", "release", "checkout@1", "--json"])
-        .err()
-        .ok_or("filter word before issue status fails")?;
-
-    assert_eq!(
-        error,
-        CliError::UnexpectedArgument {
-            argument: "release".to_owned(),
-            command: "read",
-            next: "use --release <release>",
-        }
-    );
-
-    let status_first_error = parse_command([
-        "logbrew",
-        "open",
-        "issues",
-        "release",
-        "checkout@1",
-        "--json",
-    ])
-    .err()
-    .ok_or("filter word after status-first issue shortcut fails")?;
-
-    assert_eq!(
-        status_first_error,
-        CliError::UnexpectedArgument {
-            argument: "release".to_owned(),
-            command: "read",
-            next: "use --release <release>",
-        }
-    );
-    Ok(())
-}
-
-#[test]
 fn parses_recency_words_with_or_without_a_count_as_read_shortcuts() {
     for (args, expected_path) in [
         (
@@ -434,31 +397,6 @@ fn parses_read_prefixed_recency_and_status_shortcuts() -> TestResult {
 }
 
 #[test]
-fn keeps_filter_words_after_read_prefixed_status_shortcuts_recoverable() -> TestResult {
-    let error = parse_command([
-        "logbrew",
-        "read",
-        "open",
-        "issues",
-        "release",
-        "checkout@1",
-        "--json",
-    ])
-    .err()
-    .ok_or("filter word after read-prefixed status shortcut fails")?;
-
-    assert_eq!(
-        error,
-        CliError::UnexpectedArgument {
-            argument: "release".to_owned(),
-            command: "read",
-            next: "use --release <release>",
-        }
-    );
-    Ok(())
-}
-
-#[test]
 fn parses_positional_log_level_shortcuts_for_noisy_logs() {
     for (args, expected_path) in [
         (
@@ -497,30 +435,6 @@ fn parses_positional_log_level_shortcuts_for_noisy_logs() {
     ] {
         assert_path(args, expected_path);
     }
-}
-
-#[test]
-fn rejects_filter_words_after_positional_log_level_shortcuts() -> TestResult {
-    let error = parse_command([
-        "logbrew",
-        "logs",
-        "error",
-        "release",
-        "checkout@1",
-        "--json",
-    ])
-    .err()
-    .ok_or("filter word after positional log level fails")?;
-
-    assert_eq!(
-        error,
-        CliError::UnexpectedArgument {
-            argument: "release".to_owned(),
-            command: "read",
-            next: "use --release <release>",
-        }
-    );
-    Ok(())
 }
 
 #[test]
@@ -632,49 +546,6 @@ fn parses_natural_log_search_after_explicit_log_filters() {
     ] {
         assert_path(args, expected_path);
     }
-}
-
-#[test]
-fn keeps_ambiguous_log_positionals_as_recoverable_errors() -> TestResult {
-    for (args, expected_argument, expected_next) in [
-        (
-            &["logbrew", "logs", "checkout@1.2.3", "--json"][..],
-            "checkout@1.2.3",
-            "use --release <release> or run logbrew read --help",
-        ),
-        (
-            &["logbrew", "logs", "env", "production", "--json"],
-            "env",
-            "use --environment <environment> or --env <environment>",
-        ),
-        (
-            &[
-                "logbrew",
-                "logs",
-                "--level",
-                "error",
-                "release",
-                "checkout@1",
-                "--json",
-            ],
-            "release",
-            "use --release <release>",
-        ),
-    ] {
-        let error = parse_command(args.iter().copied())
-            .err()
-            .ok_or("ambiguous positional fails")?;
-
-        assert_eq!(
-            error,
-            CliError::UnexpectedArgument {
-                argument: expected_argument.to_owned(),
-                command: "read",
-                next: expected_next,
-            }
-        );
-    }
-    Ok(())
 }
 
 #[test]

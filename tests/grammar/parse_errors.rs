@@ -391,22 +391,6 @@ fn rejects_duplicate_json_with_agent_next_step() -> TestResult {
     }
     Ok(())
 }
-#[test]
-fn rejects_trace_word_after_read_shortcut_with_trace_hint() -> TestResult {
-    assert_json_error(
-        &[
-            "logbrew",
-            "logs",
-            "trace",
-            "4bf92f3577b34da6a3ce929d0e0e4736",
-            "--json",
-        ],
-        "unexpected_argument",
-        "unexpected argument for read: trace",
-        "use --trace <trace_id> or run logbrew trace <trace_id>",
-    )?;
-    Ok(())
-}
 
 #[test]
 fn rejects_filter_words_after_read_shortcuts_with_specific_hints() -> TestResult {
@@ -443,6 +427,123 @@ fn rejects_filter_words_after_read_shortcuts_with_specific_hints() -> TestResult
     ] {
         assert_json_error(
             &["logbrew", "logs", argument, "value", "--json"],
+            "unexpected_argument",
+            format!("unexpected argument for read: {argument}").as_str(),
+            expected_next,
+        )?;
+    }
+    for (args, argument, expected_next) in [
+        (
+            vec![
+                "logbrew",
+                "logs",
+                "trace",
+                "4bf92f3577b34da6a3ce929d0e0e4736",
+                "--json",
+            ],
+            "trace",
+            "use --trace <trace_id> or run logbrew trace <trace_id>",
+        ),
+        (
+            vec!["logbrew", "logs", "checkout@1.2.3", "--json"],
+            "checkout@1.2.3",
+            "use --release <release> or run logbrew read --help",
+        ),
+        (
+            vec![
+                "logbrew",
+                "logs",
+                "--level",
+                "error",
+                "release",
+                "checkout@1",
+                "--json",
+            ],
+            "release",
+            "use --release <release>",
+        ),
+        (
+            vec![
+                "logbrew",
+                "logs",
+                "error",
+                "release",
+                "checkout@1",
+                "--json",
+            ],
+            "release",
+            "use --release <release>",
+        ),
+        (
+            vec!["logbrew", "issues", "release", "checkout@1", "--json"],
+            "release",
+            "use --release <release>",
+        ),
+        (
+            vec![
+                "logbrew",
+                "open",
+                "issues",
+                "release",
+                "checkout@1",
+                "--json",
+            ],
+            "release",
+            "use --release <release>",
+        ),
+        (
+            vec![
+                "logbrew",
+                "read",
+                "open",
+                "issues",
+                "release",
+                "checkout@1",
+                "--json",
+            ],
+            "release",
+            "use --release <release>",
+        ),
+        (
+            vec!["logbrew", "actions", "release", "checkout@1", "--json"],
+            "release",
+            "use --release <release>",
+        ),
+        (
+            vec!["logbrew", "events", "env", "production", "--json"],
+            "env",
+            "use --environment <environment> or --env <environment>",
+        ),
+        (
+            vec![
+                "logbrew",
+                "read",
+                "action",
+                "status",
+                "unresolved",
+                "--json",
+            ],
+            "status",
+            "use --status unresolved/open, --status resolved/closed, or --status archived/ignored",
+        ),
+        (
+            vec!["logbrew", "events", "trace-id", "trace_123", "--json"],
+            "trace-id",
+            "use --trace <trace_id> or --trace-id <trace_id>",
+        ),
+        (
+            vec!["logbrew", "event", "name", "checkout_failed", "--json"],
+            "name",
+            "use --name <name>",
+        ),
+        (
+            vec!["logbrew", "actions", "service", "checkout-api", "--json"],
+            "service",
+            "use --service <service_name> or --service-name <service_name>",
+        ),
+    ] {
+        assert_json_error(
+            &args,
             "unexpected_argument",
             format!("unexpected argument for read: {argument}").as_str(),
             expected_next,

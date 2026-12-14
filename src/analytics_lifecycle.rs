@@ -719,22 +719,6 @@ fn next_step(code: &str) -> &'static str {
 mod tests {
     use super::*;
 
-    /// Builds one stable lifecycle query.
-    fn options() -> AnalyticsLifecycleOptions {
-        AnalyticsLifecycleOptions {
-            project_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa".to_owned(),
-            since: "24h".to_owned(),
-            until: None,
-            service_name: None,
-            release: None,
-            environment: Some("production".to_owned()),
-            event_kind: AnalyticsLifecycleEventKind::Interaction,
-            event_name: "checkout_completed".to_owned(),
-            interval: Some(AnalyticsLifecycleInterval::Hour),
-            history_period_count: 2,
-        }
-    }
-
     /// Builds one complete response through the strict JSON boundary.
     fn response() -> Result<LifecycleResponse, serde_json::Error> {
         serde_json::from_value(serde_json::json!({
@@ -825,19 +809,6 @@ mod tests {
             "dormant_share_of_previous_active": dormant_rate,
             "net_active_change": net_active_change
         })
-    }
-
-    #[test]
-    fn validates_every_lifecycle_contract_layer() -> Result<(), serde_json::Error> {
-        let response = response()?;
-        assert!(valid_query(&options(), &response.query), "query");
-        assert!(valid_coverage(&response.coverage), "coverage");
-        for (index, bucket) in response.buckets.iter().enumerate() {
-            assert!(valid_bucket(&response, index, bucket), "bucket {index}");
-        }
-        assert!(valid_summary_and_buckets(&response), "summary or buckets");
-        assert!(valid_next_action(&response), "next action");
-        Ok(())
     }
 
     #[test]

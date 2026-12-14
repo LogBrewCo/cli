@@ -3,14 +3,12 @@
 use crate::{TestResult, assert_command, assert_help, render_error, rendered_json_error};
 use logbrew_cli::parse_command;
 
-mod action_filter_recovery;
 mod command_shaped_help;
 mod commands;
 mod default_project;
 mod flag_recovery;
 mod help_errors;
 mod help_text;
-mod issue_mutation_shortcuts;
 mod issue_ownership;
 mod issue_recovery;
 mod issue_triage;

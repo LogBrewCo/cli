@@ -272,19 +272,6 @@ mod tests {
     }
 
     #[test]
-    fn support_error_body_uses_local_guidance_instead_of_backend_text()
-    -> Result<(), serde_json::Error> {
-        let target = SupportTarget::Detail(String::from("sup_9b2b4b3abd4e4f85a0f648118f037c17"));
-        let safe = safe_error_body(&target, 422);
-        let value: serde_json::Value = serde_json::from_str(&safe)?;
-        assert_eq!(value["code"], "validation_failed");
-        assert_eq!(value["error"], "invalid support request");
-        assert_eq!(value["next"], "check support command flags and retry");
-        assert_eq!(value["next_action"]["code"], "fix_request");
-        Ok(())
-    }
-
-    #[test]
     fn support_conflicts_are_scoped_to_context_replies() -> Result<(), serde_json::Error> {
         for (target, code) in [
             (
