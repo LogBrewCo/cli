@@ -94,3 +94,9 @@ jobs:
           trap 'docker logout' EXIT
           docker buildx build --platform linux/amd64,linux/arm64 --provenance mode=max --file docker/Dockerfile --build-arg VERSION --build-arg REVISION --build-arg CREATED --tag "logbrew/cli:$VERSION" --tag logbrew/cli:latest --push target/linux-release
           [[ "$(docker run --rm --pull always "logbrew/cli:$VERSION" --version)" == "logbrew $VERSION" ]]
+      - name: Sync Docker Hub description and README
+        if: ${{ steps.secrets.outputs.ready == 'true' }}
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: bash scripts/sync-docker-hub-metadata.sh logbrew/cli "LogBrew CLI for error tracking, logs, traces, metrics, local OTLP collection, and MCP." docker/README.md

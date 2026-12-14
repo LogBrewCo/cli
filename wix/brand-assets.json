@@ -22,6 +22,14 @@
   },
   "outputs": [
     {
+      "path": "snap/gui/icon.png",
+      "sha256": "4547f1d32a87f90177bd430b70b4471e2aa5aceb99181c039e8233acbc561152",
+      "kind": "png_rgb",
+      "width": 256,
+      "height": 256,
+      "presentation": "espresso_app_icon"
+    },
+    {
       "path": "wix/Product.ico",
       "sha256": "3c63001066bcf544ad102a6dcf47b56c027147039a2850b5b5eaed4f3b3f372b",
       "kind": "ico_png",

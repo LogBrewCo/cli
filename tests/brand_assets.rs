@@ -11,8 +11,10 @@ type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 const APP_DIGEST: &str = "4547f1d32a87f90177bd430b70b4471e2aa5aceb99181c039e8233acbc561152";
 /// Approved transparent inline-logo bytes.
 const INLINE_DIGEST: &str = "a98dd05599862a0ba52c065c83fc60d386d04fa8b1efe46d11b0b6d4b5c4c8bc";
-/// Sole generated repository image.
+/// Generated Windows installer icon.
 const ICON: &str = "wix/Product.ico";
+/// Canonical 256px Snap Store icon.
+const SNAP_ICON: &str = "snap/gui/icon.png";
 /// Maximum size of each source, manifest, README, or installer icon.
 const MAX_BYTES: u64 = 1_048_576;
 
@@ -92,14 +94,24 @@ fn check_manifest(manifest: &Value, ico: &[u8]) -> Result<String> {
             "appIcon": asset("assets/brand/app-icon-256.png", APP_DIGEST, 256, "rgb", "espresso_app_icon"),
             "inlineLogo": asset(inline_path, INLINE_DIGEST, 512, "rgba", "transparent_inline")
         },
-        "outputs": [{
-            "path": ICON,
-            "sha256": digest(ico),
-            "kind": "ico_png",
-            "width": 256,
-            "height": 256,
-            "presentation": "espresso_app_icon"
-        }]
+        "outputs": [
+            {
+                "path": SNAP_ICON,
+                "sha256": APP_DIGEST,
+                "kind": "png_rgb",
+                "width": 256,
+                "height": 256,
+                "presentation": "espresso_app_icon"
+            },
+            {
+                "path": ICON,
+                "sha256": digest(ico),
+                "kind": "ico_png",
+                "width": 256,
+                "height": 256,
+                "presentation": "espresso_app_icon"
+            }
+        ]
     });
     if *manifest != expected {
         return Err("brand manifest contract drifted".into());
@@ -149,9 +161,10 @@ fn image_inventory(root: &Path) -> Result<std::collections::BTreeSet<PathBuf>> {
 fn check_repository(root: &Path) -> Result {
     let manifest = serde_json::from_slice(&read(&root.join("wix/brand-assets.json"))?)?;
     let ico = read(&root.join(ICON))?;
+    let snap_icon = read(&root.join(SNAP_ICON))?;
     let png = ico.get(22..).ok_or("truncated installer icon")?;
-    if build_ico(png)? != ico {
-        return Err("installer icon directory or payload drifted".into());
+    if build_ico(png)? != ico || snap_icon != png {
+        return Err("installer or snap icon payload drifted".into());
     }
     let url = check_manifest(&manifest, &ico)?;
     let readme = String::from_utf8(read(&root.join("README.md"))?)?;
@@ -166,7 +179,9 @@ fn check_repository(root: &Path) -> Result {
                 .map(|(url, _)| url)
         })
         .collect::<Vec<_>>();
-    if urls != [url] || image_inventory(root)? != [PathBuf::from(ICON)].into() {
+    if urls != [url]
+        || image_inventory(root)? != [PathBuf::from(ICON), PathBuf::from(SNAP_ICON)].into()
+    {
         return Err("README logo or local image inventory drifted".into());
     }
     Ok(())
@@ -180,9 +195,13 @@ fn run(root: &Path, args: &[std::ffi::OsString]) -> Result<String> {
             Ok("CLI brand assets ok\n".into())
         }
         [mode, source, path] if mode == "--write" && source == "--source" => {
-            let ico = build_ico(&read(Path::new(path))?)?;
+            let png = read(Path::new(path))?;
+            let ico = build_ico(&png)?;
             let manifest = serde_json::from_slice(&read(&root.join("wix/brand-assets.json"))?)?;
             let _url = check_manifest(&manifest, &ico)?;
+            let mut snap_output = atomic_write_file::AtomicWriteFile::open(root.join(SNAP_ICON))?;
+            snap_output.write_all(&png)?;
+            snap_output.commit()?;
             let mut output = atomic_write_file::AtomicWriteFile::open(root.join(ICON))?;
             output.write_all(&ico)?;
             output.commit()?;
@@ -221,8 +240,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!("logbrew-brand-{}", getrandom::u64()?));
         std::fs::create_dir(&root)?;
         let result = (|| -> Result {
-            for directory in ["wix", "target"] {
-                std::fs::create_dir(root.join(directory))?;
+            for directory in ["snap/gui", "wix", "target"] {
+                std::fs::create_dir_all(root.join(directory))?;
             }
             for name in ["README.md", "wix/brand-assets.json"] {
                 std::fs::write(root.join(name), read(&repository.join(name))?)?;

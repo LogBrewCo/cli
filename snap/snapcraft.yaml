@@ -1,5 +1,6 @@
 name: logbrew
 title: LogBrew CLI
+icon: snap/gui/icon.png
 summary: Error tracking, logs, and performance monitoring from your terminal
 description: |
   LogBrew puts error tracking, log management, and application performance
@@ -10,16 +11,17 @@ description: |
   - `logbrew setup` installs the LogBrew SDK in your project, writes the key,
     adds the init code, and sends a test event
   - Read issues, logs, traces, and releases, with stable JSON for scripts
+  - Run `logbrew local` to inspect SDK and OTLP/HTTP JSON telemetry locally with no account
+  - Run `logbrew mcp serve` to connect any AI coding agent over local stdio MCP, or use https://logbrew.co/mcp
   - Record deploys and upload iOS dSYM and Android debug files from CI
-  - Connect your AI coding agent to the hosted MCP server
 
-  Every feature is on every plan. The generous free tier includes 100k errors
-  and 50 GB of logs a month with unlimited team members, and needs no card.
-  Sign up at https://logbrew.co
+  Every feature is on every plan. The generous free tier includes 100,000 errors,
+  50 GB of logs and actions, 50 GB of app metrics, and 50 million trace spans a
+  month with unlimited team members, and needs no card. Sign up at https://logbrew.co
 website: https://logbrew.co
 source-code: https://github.com/LogBrewCo/cli
 issues: https://github.com/LogBrewCo/cli/issues
-contact: support@logbrew.co
+contact: https://github.com/LogBrewCo/cli/issues
 license: MIT
 base: core24
 grade: stable
