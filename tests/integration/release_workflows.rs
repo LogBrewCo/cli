@@ -4,6 +4,8 @@ const NPM: &str = include_str!("../../.github/workflows/publish-npm-trusted.yml"
 const HOMEBREW: &str = include_str!("../../.github/workflows/publish-homebrew-tap.yml");
 const DOCKER: &str = include_str!("../../.github/workflows/publish-docker-hub.yml");
 const SNAP: &str = include_str!("../../.github/workflows/publish-snap-store.yml");
+const SNAP_MANIFEST: &str = include_str!("../../snap/snapcraft.yaml");
+const DOCKER_README: &str = include_str!("../../docker/README.md");
 const PUBLISH_BOUNDARY: &str = include_str!("../../scripts/validate-publish-boundary.sh");
 const CARGO: &str = include_str!("../../Cargo.toml");
 const DIST: &str = include_str!("../../dist-workspace.toml");
@@ -182,6 +184,8 @@ fn publication_requires_verified_source_and_single_upload() {
             "  publish:",
             "    environment: release",
             "docker login",
+            "scripts/sync-docker-hub-metadata.sh",
+            "docker/README.md",
         ]
     ));
     assert_eq!(SNAP.matches("environment: release").count(), 1);
@@ -197,6 +201,7 @@ fn publication_requires_verified_source_and_single_upload() {
             "    environment: release",
             "uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2",
             "snapcraft upload --release=stable",
+            "snapcraft upload-metadata --force",
         ]
     ));
     for required in [
@@ -290,5 +295,35 @@ fn published_manifests_link_the_website() -> crate::TestResult {
             "Cargo.toml misses {line}"
         );
     }
+    for line in [
+        "icon: snap/gui/icon.png",
+        "website: https://logbrew.co",
+        "source-code: https://github.com/LogBrewCo/cli",
+        "issues: https://github.com/LogBrewCo/cli/issues",
+        "contact: https://github.com/LogBrewCo/cli/issues",
+    ] {
+        assert!(
+            SNAP_MANIFEST.lines().any(|entry| entry == line),
+            "snap/snapcraft.yaml misses {line}"
+        );
+    }
+    for required in [
+        "logbrew local",
+        "logbrew mcp serve",
+        "https://logbrew.co/mcp",
+    ] {
+        assert!(
+            SNAP_MANIFEST.contains(required),
+            "snap/snapcraft.yaml misses {required}"
+        );
+        assert!(
+            DOCKER_README.contains(required),
+            "docker/README.md misses {required}"
+        );
+    }
+    assert!(
+        !DOCKER_README.is_empty() && DOCKER_README.len() <= 25_000,
+        "docker/README.md must stay within Docker Hub's 25000 byte limit"
+    );
     Ok(())
 }

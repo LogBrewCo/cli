@@ -108,3 +108,4 @@ jobs:
             [[ -f "$snap_file" && ! -L "$snap_file" ]] || exit 1
             snapcraft upload --release=stable "$snap_file"
           done
+          snapcraft upload-metadata --force "snaps/logbrew_${expected_version}_amd64.snap"
