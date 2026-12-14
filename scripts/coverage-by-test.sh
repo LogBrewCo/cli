@@ -7,6 +7,7 @@
 #   python3 scripts/coverage_by_test.py compare BEFORE_OUTDIR AFTER_OUTDIR
 #   python3 scripts/coverage_by_test.py lines BEFORE_OUTDIR CHECKOUT lines.diff TEST_NAME...
 #   cargo mutants --in-diff lines.diff --all-features
+# Run cargo mutants with the same lines.diff in both checkouts; mutants.out/caught.txt must match.
 set -euo pipefail
 out=$(mkdir -p "$1" && cd "$1" && pwd)
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -60,7 +61,7 @@ one() {
   objects=()
   while read -r object; do objects+=("$object"); done <"$out/objects"
   "$tools/llvm-cov" export -format=lcov -instr-profile "$dir/profdata" \
-    -ignore-filename-regex='(\.cargo/registry|/rustc/|/tests/)' "${objects[@]}" >"$dir/lcov"
+    -ignore-filename-regex='(\.cargo/registry|/rustc/|/lib/rustlib/|/tests/)' "${objects[@]}" >"$dir/lcov"
   python3 -I "$root/scripts/coverage_by_test.py" reduce "$dir/lcov" "$out/tests/$id.json" "$exe" "$name" "$status" "$seconds"
   rm -f "$dir"/*.profraw "$dir/lcov"
 }
@@ -72,5 +73,5 @@ find "$out/profiles" -name profdata >"$out/profdata-list"
 objects=()
 while read -r object; do objects+=("$object"); done <"$out/objects"
 "$tools/llvm-cov" report -summary-only -instr-profile "$out/all.profdata" \
-  -ignore-filename-regex='(\.cargo/registry|/rustc/|/tests/)' "${objects[@]}" | tail -n 1 >"$out/total"
+  -ignore-filename-regex='(\.cargo/registry|/rustc/|/lib/rustlib/|/tests/)' "${objects[@]}" | tail -n 1 >"$out/total"
 rm -rf "$out/profiles" "$out/cli" "$out/unowned"
