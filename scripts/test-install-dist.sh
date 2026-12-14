@@ -27,4 +27,27 @@ grep -q 'expected' "$work/error" || { cat "$work/error" >&2; exit 1; }
   printf 'test-install-dist: install-dist.sh left a dist binary behind\n' >&2
   exit 1
 }
+
+python3 - "$work/windows-dist.zip" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as zf:
+    zf.writestr("dist.exe", "dist 0.34.0\n")
+PY
+mkdir -p "$work/no-unzip-bin" "$work/zip-out" "$work/zip-work"
+ln -s "$(command -v python3)" "$work/no-unzip-bin/python3"
+ln -s "$(command -v chmod)" "$work/no-unzip-bin/chmod"
+(
+  export PATH="$work/no-unzip-bin"
+  # shellcheck source=scripts/install-dist.sh
+  source "$root/scripts/install-dist.sh"
+  extract_dist_zip "$work/windows-dist.zip" "$work/zip-out" "$work/zip-work"
+)
+[[ -f "$work/zip-out/dist.exe" ]] || {
+  printf 'test-install-dist: extract_dist_zip did not extract dist.exe without unzip\n' >&2
+  exit 1
+}
+[[ "$(cat "$work/zip-out/dist.exe")" == "dist 0.34.0" ]] || {
+  printf 'test-install-dist: extracted dist.exe content mismatch\n' >&2
+  exit 1
+}
 printf 'test-install-dist: ok\n'
