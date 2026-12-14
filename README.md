@@ -27,6 +27,9 @@ npm install -g logbrew-cli@latest
 brew trust --formula LogBrewCo/tap/logbrew
 brew install LogBrewCo/tap/logbrew
 sudo snap install logbrew
+scoop bucket add logbrew https://github.com/LogBrewCo/scoop-bucket && scoop install logbrew
+mise use -g github:LogBrewCo/cli
+choco install logbrew-cli
 ```
 
 The snap runs on Linux amd64 and arm64 with strict confinement. In the snap,
@@ -55,6 +58,9 @@ cargo install --locked logbrew-cli
 npm install -g logbrew-cli@latest
 brew update && brew upgrade LogBrewCo/tap/logbrew
 sudo snap refresh logbrew
+scoop update logbrew
+mise upgrade github:LogBrewCo/cli
+choco upgrade logbrew-cli
 ```
 
 The native GitHub Release installers can be run again to replace their prior
@@ -97,8 +103,8 @@ After any update, compare `logbrew version --json` with the
 [latest public release](https://github.com/LogBrewCo/cli/releases/latest).
 
 Cargo installs and source builds require Rust 1.87 or newer. The npm,
-Homebrew, snap, shell, PowerShell, and MSI installers use native release
-artifacts and do not require a local Rust toolchain.
+Homebrew, snap, Scoop, Mise, Chocolatey, shell, PowerShell, and MSI installers
+use native release artifacts and do not require a local Rust toolchain.
 
 For development from this public repository:
 
@@ -121,8 +127,9 @@ Release publishing is handled by GitHub Actions:
   `@logbrew/cli-<os>-<cpu>` packages that each hold one native binary. The
   release packs them with `scripts/npm-packages.sh` and publishes the platform
   packages before `logbrew-cli`.
-- Package managers: crates.io and npm via trusted publishing/OIDC, and Homebrew
-  via the `LogBrewCo/homebrew-tap` formula repository.
+- Package managers: crates.io and npm via trusted publishing/OIDC, Homebrew
+  via `LogBrewCo/homebrew-tap`, Scoop via `LogBrewCo/scoop-bucket`, Chocolatey
+  (`logbrew-cli`), and Mise via `github:LogBrewCo/cli`.
 - Snap Store: the `logbrew` snap for Linux amd64 and arm64. The release workflow
   verifies the build provenance of the Linux release binaries, packs them into
   the snap, and uploads it to the stable channel.
@@ -587,6 +594,7 @@ for its project only. It cannot read data or send telemetry.
 | Product documentation source | [LogBrewCo/docs](https://github.com/LogBrewCo/docs) |
 | Agent skills and plugins | [LogBrewCo/observability](https://github.com/LogBrewCo/observability) |
 | Homebrew tap | [LogBrewCo/homebrew-tap](https://github.com/LogBrewCo/homebrew-tap) |
+| Scoop bucket | [LogBrewCo/scoop-bucket](https://github.com/LogBrewCo/scoop-bucket) |
 
 ## Development
 
