@@ -1,0 +1,57 @@
+name: Nix
+
+on:
+  pull_request:
+    paths:
+      - flake.nix
+      - flake.lock
+      - Cargo.toml
+      - Cargo.lock
+      - src/**
+      - tests/**
+      - .github/workflows/nix.yml
+  push:
+    branches:
+      - main
+    paths:
+      - flake.nix
+      - flake.lock
+      - Cargo.toml
+      - Cargo.lock
+      - src/**
+      - tests/**
+      - .github/workflows/nix.yml
+
+permissions: {}
+
+concurrency:
+  group: nix-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  nix-flake:
+    name: Nix flake
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+
+      - name: Check and build the Nix flake
+        run: |
+          set -euo pipefail
+          nix flake check --all-systems --no-build
+          nix build --print-build-logs
+          version="$(sed -n 's/^version = "\([^"]*\)"$/\1/p; T; q' Cargo.toml)"
+          actual="$(./result/bin/logbrew --version | tr -d '\r')"
+          [[ "$actual" == "logbrew $version" ]] || {
+            printf 'expected "logbrew %s", got "%s"\n' "$version" "$actual" >&2
+            exit 1
+          }

@@ -30,6 +30,7 @@ sudo snap install logbrew
 scoop bucket add logbrew https://github.com/LogBrewCo/scoop-bucket && scoop install logbrew
 mise use -g github:LogBrewCo/cli
 choco install logbrew-cli
+nix profile install github:LogBrewCo/cli
 ```
 
 The snap runs on Linux amd64 and arm64 with strict confinement. In the snap,
@@ -37,10 +38,11 @@ The snap runs on Linux amd64 and arm64 with strict confinement. In the snap,
 and the init code, then its install step fails and shows the install command.
 Run that command, then run `logbrew setup` again.
 
-To run the CLI once without a global install, use the exact npm package name:
+To run the CLI once without a global install, use the exact npm package name or Nix flakes:
 
 ```bash
 npx logbrew-cli@latest --version
+nix run github:LogBrewCo/cli -- --version
 ```
 
 The npm package has no install scripts, so it works when npm blocks install
@@ -102,9 +104,10 @@ sha256sum --check logbrew-cli-x86_64-unknown-linux-gnu.tar.xz.sha256
 After any update, compare `logbrew version --json` with the
 [latest public release](https://github.com/LogBrewCo/cli/releases/latest).
 
-Cargo installs and source builds require Rust 1.87 or newer. The npm,
-Homebrew, snap, Scoop, Mise, Chocolatey, shell, PowerShell, and MSI installers
-use native release artifacts and do not require a local Rust toolchain.
+Cargo installs and source builds require Rust 1.87 or newer. Nix builds from
+source with its pinned toolchain. The npm, Homebrew, snap, Scoop, Mise,
+Chocolatey, shell, PowerShell, and MSI installers use native release artifacts
+and do not require a local Rust toolchain.
 
 For development from this public repository:
 
@@ -129,7 +132,8 @@ Release publishing is handled by GitHub Actions:
   packages before `logbrew-cli`.
 - Package managers: crates.io and npm via trusted publishing/OIDC, Homebrew
   via `LogBrewCo/homebrew-tap`, Scoop via `LogBrewCo/scoop-bucket`, Chocolatey
-  (`logbrew-cli`), and Mise via `github:LogBrewCo/cli`.
+  (`logbrew-cli`), Mise via `github:LogBrewCo/cli`, and Nix flakes via
+  `github:LogBrewCo/cli`.
 - Snap Store: the `logbrew` snap for Linux amd64 and arm64. The release workflow
   verifies the build provenance of the Linux release binaries, packs them into
   the snap, and uploads it to the stable channel.
