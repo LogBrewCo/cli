@@ -10,6 +10,13 @@ the crates.io crate is `logbrew-cli`, and the installed command is `logbrew`.
 The CLI is built for humans and coding agents: stable JSON output, readable
 human output, clear `Next:` recovery steps, and token-safe diagnostics.
 
+[LogBrew](https://logbrew.co) collects errors, logs, traces, metrics, and
+product analytics for developers and AI agents. Every account starts with a
+generous free tier, no card needed: 100,000 errors, 50 GB of logs and actions,
+50 GB of app metrics, 50 million trace spans per month, 30-day retention, and
+unlimited team members and projects. See
+[LogBrew pricing](https://logbrew.co/en/pricing) for current plan limits.
+
 ## Install or update
 
 For a new package-manager installation:
@@ -493,9 +500,11 @@ logbrew mcp grants --json
 
 Each grant shows its client name (or the client ID when the grant has no
 name), the projects that you approved, when it was last used, and when it
-expires. A connected client refreshes its access about once
-an hour while you use it. A grant ends after 30 days without use, and after 90
-days in all. To disconnect a client:
+expires. A connected client refreshes its access token about once an hour while
+you use it. A grant stays active while you use it and ends after 1 year without
+use. It also ends when you revoke it, sign out of LogBrew everywhere, or delete
+your account. See [Connect an AI agent with MCP](https://docs.logbrew.co/guides/mcp)
+for the hosted MCP server (`https://logbrew.co/mcp`). To disconnect a client:
 
 ```bash
 logbrew mcp revoke <grant_id> --yes
@@ -559,6 +568,25 @@ also selects the CLI version it installs:
 The action runs on Linux, macOS, and Windows runners with Node.js. It sets the
 `deployment-id` output. An artifact key can upload artifacts and record deploys
 for its project only. It cannot read data or send telemetry.
+
+## Documentation and related repositories
+
+| Resource | Link |
+| --- | --- |
+| LogBrew website | [logbrew.co](https://logbrew.co) |
+| Pricing and free tier | [logbrew.co/en/pricing](https://logbrew.co/en/pricing) |
+| CLI installation and usage guide | [docs.logbrew.co/guides/cli](https://docs.logbrew.co/guides/cli) |
+| CLI command reference | [docs.logbrew.co/reference/cli](https://docs.logbrew.co/reference/cli) |
+| GitHub Action guide | [docs.logbrew.co/guides/github-action](https://docs.logbrew.co/guides/github-action) |
+| Hosted MCP server guide | [docs.logbrew.co/guides/mcp](https://docs.logbrew.co/guides/mcp) |
+| Documentation index for AI agents | [docs.logbrew.co/llms.txt](https://docs.logbrew.co/llms.txt) |
+| Agent skill document | [docs.logbrew.co/skill.md](https://docs.logbrew.co/skill.md) |
+| Tessl registry listing | [tessl.io/registry/logbrew/logbrew](https://tessl.io/registry/logbrew/logbrew) |
+| Official SDKs | [LogBrewCo/sdk](https://github.com/LogBrewCo/sdk) |
+| Hosted MCP server | [LogBrewCo/mcp](https://github.com/LogBrewCo/mcp) |
+| Product documentation source | [LogBrewCo/docs](https://github.com/LogBrewCo/docs) |
+| Agent skills and plugins | [LogBrewCo/observability](https://github.com/LogBrewCo/observability) |
+| Homebrew tap | [LogBrewCo/homebrew-tap](https://github.com/LogBrewCo/homebrew-tap) |
 
 ## Development
 
