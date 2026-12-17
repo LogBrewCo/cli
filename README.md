@@ -472,6 +472,22 @@ port (`--port 0` picks a free port), `--json` for newline-delimited JSON output
 for coding agents and scripts, and `--quiet` to omit the startup banner. Request
 bodies are limited to 1 MiB. Press Ctrl-C to stop.
 
+### Configure the hosted MCP server
+
+Configure the hosted LogBrew MCP server (`https://logbrew.co/mcp`) in project
+client config files without running SDK setup:
+
+```bash
+logbrew mcp install --dry-run
+logbrew mcp install --client claude --yes
+```
+
+`logbrew mcp install` supports Claude Code (`.mcp.json`), Cursor
+(`.cursor/mcp.json`), VS Code (`.vscode/mcp.json`), Codex
+(`.codex/config.toml`), and OpenCode (`opencode.json`). Without `--client`, it
+detects clients in the current or home directory. It preserves existing servers
+and settings, and fails closed on symlinks or malformed config files.
+
 ### Connect an AI agent without a second sign-in
 
 If you already signed in with `logbrew login` or set `LOGBREW_TOKEN`, run the

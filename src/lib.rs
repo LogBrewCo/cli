@@ -45,6 +45,7 @@ pub mod issue_ownership;
 pub mod issue_triage;
 mod local;
 mod mcp_grants;
+mod mcp_install;
 mod mcp_serve;
 mod native_debug_artifacts;
 mod operations;
@@ -77,6 +78,7 @@ pub use error::{
     CliError, RuntimeError, write_cli_error, write_native_debug_runtime_error, write_runtime_error,
 };
 pub use issue_triage::{IssueArchiveCondition, IssueBulkOptions};
+pub use mcp_install::{McpInstallClient, McpInstallOptions};
 pub use parser::{parse_command, parse_command_with_env};
 use project_manage::execute_filters;
 use render::write_api_success;
@@ -131,6 +133,16 @@ pub async fn run_process() -> std::process::ExitCode {
         };
         let mut input = std::io::BufReader::new(std::io::stdin());
         setup::run_wizard(&env, &options, &mut input, &mut stdout).await
+    } else if let Command::McpInstall {
+        options,
+        json: false,
+    } = &command
+        && !options.yes
+        && !options.dry_run
+        && interactive
+    {
+        let mut input = std::io::BufReader::new(std::io::stdin());
+        mcp_install::execute_interactive(&env, options, &mut input, &mut stdout)
     } else {
         execute_command(&command, &env, &mut stdout).await
     };
@@ -414,6 +426,13 @@ pub enum Command {
     McpServe {
         /// Project allowlist, write permission, and optional API origin override.
         options: McpServeOptions,
+    },
+    /// Configures the hosted LogBrew MCP server in AI client config files.
+    McpInstall {
+        /// Target client selection, dry-run preview, and prompt options.
+        options: McpInstallOptions,
+        /// Emit machine-readable JSON.
+        json: bool,
     },
     /// Runs a local loopback collector that prints SDK and OTLP signals without an account.
     Local {
@@ -1930,6 +1949,7 @@ impl Command {
             | Self::InvestigateIssue { .. }
             | Self::NativeDebugArtifacts { .. }
             | Self::McpServe { .. }
+            | Self::McpInstall { .. }
             | Self::Local { .. }
             | Self::Watch { .. } => None,
         }
@@ -1953,6 +1973,7 @@ impl Command {
             | Self::Projects { json }
             | Self::Usage { json }
             | Self::McpGrants { json }
+            | Self::McpInstall { json, .. }
             | Self::Operations { json, .. }
             | Self::Billing { json, .. }
             | Self::McpRevoke { json, .. }
@@ -2059,6 +2080,7 @@ impl Command {
             | Self::InvestigateIssue { .. }
             | Self::NativeDebugArtifacts { .. }
             | Self::McpServe { .. }
+            | Self::McpInstall { .. }
             | Self::Local { .. }
             | Self::Watch { .. } => None,
         }
@@ -2131,6 +2153,7 @@ impl Command {
             | Self::Usage { .. }
             | Self::McpGrants { .. }
             | Self::McpServe { .. }
+            | Self::McpInstall { .. }
             | Self::Local { .. }
             | Self::Operations { .. }
             | Self::Billing { .. }
@@ -2173,6 +2196,7 @@ impl Command {
             | Self::Usage { .. }
             | Self::McpGrants { .. }
             | Self::McpServe { .. }
+            | Self::McpInstall { .. }
             | Self::Local { .. }
             | Self::Operations { .. }
             | Self::Billing { .. }
@@ -2371,6 +2395,7 @@ pub async fn execute_command<W: std::io::Write>(
         Command::Usage { json } => usage::execute(env, *json, output).await,
         Command::McpGrants { json } => mcp_grants::execute_list(env, *json, output).await,
         Command::McpServe { options } => mcp_serve::execute(env, options, output).await,
+        Command::McpInstall { options, json } => mcp_install::execute(env, options, *json, output),
         Command::Local { options, json } => local::execute(*options, *json, output).await,
         Command::Operations { .. } => operations::execute(env, command, output).await,
         Command::Billing { tier, json } => billing::execute(env, *tier, *json, output).await,

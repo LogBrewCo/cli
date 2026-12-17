@@ -674,7 +674,7 @@ const PROJECT_CREATE_NEXT_STEP: &str = "use logbrew projects create <name> --ing
 /// Next step for an invalid `projects keys create` command.
 const PROJECT_INGEST_KEY_CREATE_NEXT_STEP: &str = "use logbrew projects keys create <project_id> --ingest-key-file <path> with optional --label, --kind sdk|browser|server|cli|artifact|read, --abandon-retry, and --json";
 /// Next step for an invalid `mcp` command.
-const MCP_NEXT_STEP: &str = "use logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>], logbrew mcp grants, or logbrew mcp revoke <grant_id> --yes";
+const MCP_NEXT_STEP: &str = "use logbrew mcp install [--client claude|cursor|vscode|codex|opencode]... [--dry-run] [--yes] [--json], logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>], logbrew mcp grants, or logbrew mcp revoke <grant_id> --yes";
 /// Next step for an invalid `operations` command.
 const OPERATIONS_NEXT_STEP: &str = "use logbrew operations list or logbrew operations show <operation_id>, with optional --since, --until, --environment, --release, and --json";
 /// Next step for an invalid `issues` triage command.
