@@ -4,10 +4,6 @@ use std::path::Path;
 
 /// Variable every server integration reads for its ingest key.
 pub(super) const KEY_VARIABLE: &str = "LOGBREW_SERVER_API_KEY";
-/// Hosted MCP server URL.
-const MCP_URL: &str = "https://logbrew.co/mcp";
-/// Largest project file setup reads or edits.
-const MAX_FILE_BYTES: u64 = 1024 * 1024;
 
 /// One file change, shown as a diff before it is written.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,12 +43,7 @@ impl Action {
 
 /// Reads one small regular project file without following a symlink.
 pub(super) fn read(dir: &Path, relative: &str) -> Option<String> {
-    let path = dir.join(relative);
-    let metadata = std::fs::symlink_metadata(path.as_path()).ok()?;
-    if !metadata.file_type().is_file() || metadata.len() > MAX_FILE_BYTES {
-        return None;
-    }
-    std::fs::read_to_string(path).ok()
+    crate::mcp_install::read_regular_file(dir, relative)
 }
 
 /// Returns the plan's integration key, or its ecosystem for source packages.
@@ -604,115 +595,26 @@ fn manual_init(integration: &str, service: &str) -> String {
     )
 }
 
-/// One agent client whose project-scoped MCP config setup can write.
-pub(super) struct McpClient {
-    /// Display name.
-    pub(super) name: &'static str,
-    /// Config file relative to the project directory.
-    pub(super) path: &'static str,
-    /// Key holding the server map.
-    key: &'static str,
-    /// Server entry for the hosted MCP server.
-    entry: &'static str,
-    /// Project or home entries that show the client is in use.
-    markers: &'static [&'static str],
-}
-
-/// Agent clients with project-scoped MCP config.
-const MCP_CLIENTS: [McpClient; 3] = [
-    McpClient {
-        name: "Claude Code",
-        path: ".mcp.json",
-        key: "mcpServers",
-        entry: "{ \"type\": \"http\", \"url\": \"URL\" }",
-        markers: &[".claude", "CLAUDE.md", ".mcp.json"],
-    },
-    McpClient {
-        name: "Cursor",
-        path: ".cursor/mcp.json",
-        key: "mcpServers",
-        entry: "{ \"url\": \"URL\" }",
-        markers: &[".cursor"],
-    },
-    McpClient {
-        name: "VS Code",
-        path: ".vscode/mcp.json",
-        key: "servers",
-        entry: "{ \"type\": \"http\", \"url\": \"URL\" }",
-        markers: &[".vscode"],
-    },
-];
-
 /// Returns detected agent clients and the MCP config change each needs.
-pub(super) fn mcp(dir: &Path, home: Option<&Path>) -> Vec<(&'static McpClient, Action)> {
-    MCP_CLIENTS
-        .iter()
-        .filter(|client| {
-            client.markers.iter().any(|marker| {
-                std::iter::once(dir)
-                    .chain(home)
-                    .any(|root| std::fs::symlink_metadata(root.join(marker)).is_ok())
-            })
+pub(super) fn mcp(
+    dir: &Path,
+    home: Option<&Path>,
+) -> Vec<(crate::mcp_install::McpInstallClient, Action)> {
+    crate::mcp_install::plan_detected(dir, home)
+        .into_iter()
+        .map(|plan| {
+            let action = match plan.outcome {
+                crate::mcp_install::McpPlanOutcome::Present => Action::Present,
+                crate::mcp_install::McpPlanOutcome::Edit { before, after } => {
+                    Action::Edit(FileChange {
+                        path: plan.client.config_path().to_owned(),
+                        before,
+                        after,
+                    })
+                }
+                crate::mcp_install::McpPlanOutcome::Manual(text) => Action::Manual(text),
+            };
+            (plan.client, action)
         })
-        .map(|client| (client, mcp_action(dir, client)))
         .collect()
-}
-
-/// Adds the hosted server to one client's config without touching other entries.
-fn mcp_action(dir: &Path, client: &McpClient) -> Action {
-    let entry = client.entry.replace("URL", MCP_URL);
-    let manual = || {
-        Action::Manual(format!(
-            "Add \"logbrew\": {entry} under \"{}\" in {}.",
-            client.key, client.path
-        ))
-    };
-    let Some(before) = read(dir, client.path) else {
-        if std::fs::symlink_metadata(dir.join(client.path)).is_ok() {
-            return manual();
-        }
-        return Action::Edit(FileChange {
-            path: client.path.to_owned(),
-            before: None,
-            after: format!(
-                "{{\n  \"{}\": {{\n    \"logbrew\": {entry}\n  }}\n}}\n",
-                client.key
-            ),
-        });
-    };
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(&before) else {
-        return manual();
-    };
-    let Some(servers) = value.get(client.key).and_then(serde_json::Value::as_object) else {
-        return manual();
-    };
-    if servers.contains_key("logbrew") {
-        return Action::Present;
-    }
-    let quoted = format!("\"{}\"", client.key);
-    let open = before
-        .find(quoted.as_str())
-        .and_then(|start| before[start..].find('{').map(|offset| start + offset + 1));
-    let after = open.map(|open| {
-        let separator = if servers.is_empty() { "" } else { "," };
-        format!(
-            "{}\n    \"logbrew\": {entry}{separator}{}",
-            &before[..open],
-            &before[open..]
-        )
-    });
-    after
-        .filter(|after| {
-            serde_json::from_str::<serde_json::Value>(after)
-                .ok()
-                .and_then(|value| value.get(client.key)?.get("logbrew").cloned())
-                .is_some()
-        })
-        .map_or_else(manual, |after| {
-            Action::Edit(FileChange {
-                path: client.path.to_owned(),
-                before: Some(before.clone()),
-                after,
-            })
-        })
 }

@@ -1,0 +1,389 @@
+//! Standalone `logbrew mcp install` grammar, dry-run, merge, and safety contract tests.
+
+use crate::{TestResult, execute_command, isolated_home, rendered_json_error};
+use logbrew_cli::{
+    CliEnvironment, Command, McpInstallClient, McpInstallOptions, RuntimeError, parse_command,
+};
+use std::path::{Path, PathBuf};
+
+const HOSTED_URL: &str = "https://logbrew.co/mcp";
+const ALL_CLIENTS: &[&str] = &[
+    "--client", "claude", "--client", "cursor", "--client", "vscode", "--client", "codex",
+    "--client", "opencode",
+];
+
+fn install_env(cwd: &Path, home: &Path) -> CliEnvironment {
+    CliEnvironment {
+        base_url: String::from("https://api.logbrew.co"),
+        token: None,
+        home: Some(home.to_path_buf()),
+        cwd: Some(cwd.to_path_buf()),
+        project_id: None,
+        project: None,
+    }
+}
+
+async fn run_install(args: &[&str], cwd: &Path, home: &Path) -> TestResult<String> {
+    let command = parse_command(args.iter().copied())?;
+    let mut output = Vec::new();
+    execute_command(&command, &install_env(cwd, home), &mut output).await?;
+    Ok(String::from_utf8(output)?)
+}
+
+fn temp_pair(label: &str) -> std::io::Result<(PathBuf, PathBuf)> {
+    let root = isolated_home("logbrew-mcp-install", label)?;
+    let (project, home) = (root.join("project"), root.join("home"));
+    std::fs::create_dir_all(&project)?;
+    std::fs::create_dir_all(&home)?;
+    Ok((project, home))
+}
+
+fn all_clients_cmd<'a>(extra: &[&'a str]) -> Vec<&'a str> {
+    let mut args = vec!["logbrew", "mcp", "install"];
+    args.extend_from_slice(ALL_CLIENTS);
+    args.extend_from_slice(extra);
+    args
+}
+
+#[test]
+fn install_grammar_parses_clients_flags_and_fails_closed() -> TestResult {
+    let bare = parse_command(["logbrew", "mcp", "install"])?;
+    assert_eq!(
+        bare,
+        Command::McpInstall {
+            options: McpInstallOptions::default(),
+            json: false,
+        }
+    );
+    assert!(bare.http_path().is_none() && bare.http_method().is_none());
+    assert!(bare.request_body().is_none() && !bare.wants_json());
+
+    let configured = parse_command([
+        "logbrew",
+        "--json",
+        "mcp",
+        "install",
+        "--client",
+        "claude-code",
+        "--client=cursor",
+        "--client",
+        "vs-code",
+        "--client=codex",
+        "--client",
+        "OpenCode",
+        "--dry-run",
+        "--yes",
+    ])?;
+    assert_eq!(
+        configured,
+        Command::McpInstall {
+            options: McpInstallOptions {
+                clients: McpInstallClient::ALL.to_vec(),
+                dry_run: true,
+                yes: true,
+            },
+            json: true,
+        }
+    );
+    assert!(configured.wants_json());
+
+    let leading_json = parse_command(["logbrew", "mcp", "--json", "install", "--client", "codex"])?;
+    assert_eq!(
+        leading_json,
+        Command::McpInstall {
+            options: McpInstallOptions {
+                clients: vec![McpInstallClient::Codex],
+                dry_run: false,
+                yes: false,
+            },
+            json: true,
+        }
+    );
+
+    for invalid in [
+        "logbrew mcp install --client",
+        "logbrew mcp install --client hostile-secret",
+        "logbrew mcp install --client claude --client claude-code",
+        "logbrew mcp install --dry-run --dry-run",
+        "logbrew mcp install --yes --yes",
+        "logbrew mcp install --json --json",
+        "logbrew mcp install --unknown hostile-secret",
+        "logbrew mcp install extra-hostile-arg",
+    ] {
+        let args = invalid.split_whitespace().collect::<Vec<_>>();
+        let (body, text) = rendered_json_error(args.as_slice())?;
+        assert_eq!(body["error"], "invalid_mcp_command", "{invalid}");
+        assert!(!text.contains("hostile"), "{invalid} echoed hostile input");
+    }
+    Ok(())
+}
+
+async_test!(install_dry_run_previews_all_clients_without_writing_files -> TestResult, {
+    let (project, home) = temp_pair("dry-run")?;
+    let json_args = all_clients_cmd(&["--dry-run", "--json"]);
+    let body: serde_json::Value =
+        serde_json::from_str(&run_install(&json_args, &project, &home).await?)?;
+    assert_eq!(body["ok"], true);
+    assert_eq!(body["server_url"], HOSTED_URL);
+    assert_eq!(body["dry_run"], true);
+    assert_eq!(body["status"], "planned");
+    assert_eq!(
+        body["clients"],
+        serde_json::json!([
+            {"id": "claude", "name": "Claude Code", "config": ".mcp.json", "action": "create"},
+            {"id": "cursor", "name": "Cursor", "config": ".cursor/mcp.json", "action": "create"},
+            {"id": "vscode", "name": "VS Code", "config": ".vscode/mcp.json", "action": "create"},
+            {"id": "codex", "name": "Codex", "config": ".codex/config.toml", "action": "create"},
+            {"id": "opencode", "name": "OpenCode", "config": "opencode.json", "action": "create"},
+        ])
+    );
+    let files = body["files"].as_array().ok_or("files must be an array")?;
+    assert_eq!(files.len(), 5);
+    assert!(files.iter().all(|file| {
+        file["action"] == "create"
+            && file["diff"]
+                .as_str()
+                .is_some_and(|diff| diff.contains(HOSTED_URL))
+    }));
+
+    let human_args = all_clients_cmd(&["--dry-run"]);
+    let human = run_install(&human_args, &project, &home).await?;
+    assert!(human.contains("Mode: dry-run\nNo files changed."));
+    assert!(human.contains("- Claude Code: .mcp.json (would create)"));
+    assert!(human.contains("- Codex: .codex/config.toml (would create)"));
+    assert!(human.contains("- OpenCode: opencode.json (would create)"));
+    assert!(human.contains("+url = \"https://logbrew.co/mcp\""));
+
+    let built_binary = std::process::Command::new(env!("CARGO_BIN_EXE_logbrew"))
+        .args(["mcp", "install", "--client", "codex", "--dry-run", "--json"])
+        .current_dir(&project)
+        .env("HOME", &home)
+        .output()?;
+    assert!(built_binary.status.success());
+    let binary_json: serde_json::Value = serde_json::from_slice(&built_binary.stdout)?;
+    assert_eq!(binary_json["dry_run"], true);
+    assert_eq!(binary_json["clients"][0]["id"], "codex");
+
+    for rel in [".mcp.json", ".cursor", ".vscode", ".codex", "opencode.json"] {
+        assert!(!project.join(rel).exists(), "dry-run must not create {rel}");
+    }
+    Ok(())
+});
+
+async_test!(install_creates_merges_and_is_idempotent_for_every_client -> TestResult, {
+    let (fresh, home) = temp_pair("fresh")?;
+    let install_args = all_clients_cmd(&["--yes", "--json"]);
+    let body: serde_json::Value =
+        serde_json::from_str(&run_install(&install_args, &fresh, &home).await?)?;
+    assert_eq!(body["ok"], true);
+    assert_eq!(body["dry_run"], false);
+    assert_eq!(body["status"], "installed");
+
+    let read_json = |path: PathBuf| -> TestResult<serde_json::Value> {
+        Ok(serde_json::from_str(&std::fs::read_to_string(path)?)?)
+    };
+    assert_eq!(
+        read_json(fresh.join(".mcp.json"))?,
+        serde_json::json!({"mcpServers": {"logbrew": {"type": "http", "url": HOSTED_URL}}})
+    );
+    assert_eq!(
+        read_json(fresh.join(".cursor/mcp.json"))?,
+        serde_json::json!({"mcpServers": {"logbrew": {"url": HOSTED_URL}}})
+    );
+    assert_eq!(
+        read_json(fresh.join(".vscode/mcp.json"))?,
+        serde_json::json!({"servers": {"logbrew": {"type": "http", "url": HOSTED_URL}}})
+    );
+    assert_eq!(
+        std::fs::read_to_string(fresh.join(".codex/config.toml"))?,
+        "[mcp_servers.logbrew]\nurl = \"https://logbrew.co/mcp\"\n"
+    );
+    assert_eq!(
+        read_json(fresh.join("opencode.json"))?,
+        serde_json::json!({"mcp": {"logbrew": {"type": "remote", "url": HOSTED_URL}}})
+    );
+
+    let rerun: serde_json::Value =
+        serde_json::from_str(&run_install(&all_clients_cmd(&["--json"]), &fresh, &home).await?)?;
+    assert_eq!(rerun["status"], "present");
+    assert_eq!(rerun["files"], serde_json::json!([]));
+
+    let (merge, merge_home) = temp_pair("merge")?;
+    let codex_before =
+        "# User comment\nmodel = \"o3\"\n\n[mcp_servers.other]\nurl = \"https://other.example/mcp\"\n";
+    for (rel, content) in [
+        (
+            ".mcp.json",
+            "{\n  \"mcpServers\": {\n    \"other\": { \"command\": \"other-mcp\" }\n  }\n}\n",
+        ),
+        (
+            ".cursor/mcp.json",
+            "{\n  \"mcpServers\": {\n    \"existing\": { \"url\": \"https://other.example/mcp\" }\n  }\n}\n",
+        ),
+        (
+            ".vscode/mcp.json",
+            "{\n  \"inputs\": [],\n  \"servers\": {\n    \"local\": { \"type\": \"stdio\", \"command\": \"srv\" }\n  }\n}\n",
+        ),
+        (".codex/config.toml", codex_before),
+        (
+            "opencode.json",
+            "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"theme\": \"dark\"\n}\n",
+        ),
+    ] {
+        let target = merge.join(rel);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(target, content)?;
+    }
+
+    let merged: serde_json::Value =
+        serde_json::from_str(&run_install(&install_args, &merge, &merge_home).await?)?;
+    assert_eq!(merged["status"], "installed");
+    assert!(
+        merged["clients"]
+            .as_array()
+            .ok_or("clients must be an array")?
+            .iter()
+            .all(|client| client["action"] == "update")
+    );
+
+    let claude = read_json(merge.join(".mcp.json"))?;
+    assert_eq!(claude["mcpServers"]["other"]["command"], "other-mcp");
+    assert_eq!(claude["mcpServers"]["logbrew"]["url"], HOSTED_URL);
+    let cursor = read_json(merge.join(".cursor/mcp.json"))?;
+    assert_eq!(cursor["mcpServers"]["existing"]["url"], "https://other.example/mcp");
+    assert_eq!(cursor["mcpServers"]["logbrew"]["url"], HOSTED_URL);
+    let vscode = read_json(merge.join(".vscode/mcp.json"))?;
+    assert_eq!(vscode["inputs"], serde_json::json!([]));
+    assert_eq!(vscode["servers"]["local"]["command"], "srv");
+    assert_eq!(vscode["servers"]["logbrew"]["url"], HOSTED_URL);
+    let codex_after = std::fs::read_to_string(merge.join(".codex/config.toml"))?;
+    assert!(codex_after.starts_with(codex_before));
+    assert!(codex_after.ends_with("\n[mcp_servers.logbrew]\nurl = \"https://logbrew.co/mcp\"\n"));
+    let opencode = read_json(merge.join("opencode.json"))?;
+    assert_eq!(opencode["$schema"], "https://opencode.ai/config.json");
+    assert_eq!(opencode["theme"], "dark");
+    assert_eq!(
+        opencode["mcp"]["logbrew"],
+        serde_json::json!({"type": "remote", "url": HOSTED_URL})
+    );
+    Ok(())
+});
+
+async_test!(install_auto_detects_clients_and_reports_no_clients -> TestResult, {
+    let (project, home) = temp_pair("detect")?;
+    let empty: serde_json::Value = serde_json::from_str(
+        &run_install(&["logbrew", "mcp", "install", "--json"], &project, &home).await?,
+    )?;
+    assert_eq!(empty["ok"], true);
+    assert_eq!(empty["status"], "no_clients");
+    assert_eq!(empty["clients"], serde_json::json!([]));
+
+    std::fs::create_dir_all(project.join(".codex"))?;
+    std::fs::create_dir_all(home.join(".config/opencode"))?;
+    let detected: serde_json::Value = serde_json::from_str(
+        &run_install(
+            &["logbrew", "mcp", "install", "--yes", "--json"],
+            &project,
+            &home,
+        )
+        .await?,
+    )?;
+    assert_eq!(detected["status"], "installed");
+    assert_eq!(
+        detected["clients"],
+        serde_json::json!([
+            {"id": "codex", "name": "Codex", "config": ".codex/config.toml", "action": "create"},
+            {"id": "opencode", "name": "OpenCode", "config": "opencode.json", "action": "create"},
+        ])
+    );
+    assert!(project.join(".codex/config.toml").is_file());
+    assert!(project.join("opencode.json").is_file());
+    assert!(!project.join(".mcp.json").exists());
+    Ok(())
+});
+
+async_test!(install_fails_closed_on_malformed_configs_and_symlinks -> TestResult, {
+    let (bad_json, home) = temp_pair("malformed-json")?;
+    std::fs::write(bad_json.join(".mcp.json"), "{ not valid json")?;
+    let cmd = parse_command([
+        "logbrew", "mcp", "install", "--client", "cursor", "--client", "claude", "--yes",
+    ])?;
+    let mut output = Vec::new();
+    let error = execute_command(&cmd, &install_env(&bad_json, &home), &mut output)
+        .await
+        .err()
+        .ok_or("malformed JSON must fail closed")?;
+    assert!(matches!(
+        error,
+        RuntimeError::Unavailable {
+            message: "an existing MCP config file could not be safely updated",
+            ..
+        }
+    ));
+    assert!(output.is_empty() && !bad_json.join(".cursor/mcp.json").exists());
+    assert_eq!(std::fs::read_to_string(bad_json.join(".mcp.json"))?, "{ not valid json");
+
+    for broken_toml in [
+        "mcp_servers = { other = { url = \"https://other.example/mcp\" } }\n",
+        "[unclosed\n",
+    ] {
+        let (bad_toml, toml_home) = temp_pair("malformed-toml")?;
+        std::fs::create_dir_all(bad_toml.join(".codex"))?;
+        std::fs::write(bad_toml.join(".codex/config.toml"), broken_toml)?;
+        let cmd = parse_command(["logbrew", "mcp", "install", "--client", "codex", "--yes"])?;
+        let mut out = Vec::new();
+        let err = execute_command(&cmd, &install_env(&bad_toml, &toml_home), &mut out)
+            .await
+            .err()
+            .ok_or("unsupported TOML must fail closed")?;
+        assert!(matches!(err, RuntimeError::Unavailable { .. }));
+        assert_eq!(std::fs::read_to_string(bad_toml.join(".codex/config.toml"))?, broken_toml);
+    }
+
+    for existing_toml in [
+        "[mcp_servers.\"logbrew\"]\nurl = \"https://logbrew.co/mcp\"\n",
+        "[mcp_servers]\nlogbrew = { url = \"https://logbrew.co/mcp\" }\n",
+        "mcp_servers.logbrew.url = \"https://logbrew.co/mcp\"\n",
+    ] {
+        let (present_toml, present_home) = temp_pair("present-toml")?;
+        std::fs::create_dir_all(present_toml.join(".codex"))?;
+        std::fs::write(present_toml.join(".codex/config.toml"), existing_toml)?;
+        let body: serde_json::Value = serde_json::from_str(
+            &run_install(
+                &["logbrew", "mcp", "install", "--client", "codex", "--json"],
+                &present_toml,
+                &present_home,
+            )
+            .await?,
+        )?;
+        assert_eq!(body["status"], "present");
+        assert_eq!(std::fs::read_to_string(present_toml.join(".codex/config.toml"))?, existing_toml);
+    }
+
+    #[cfg(unix)]
+    {
+        let (linked, link_home) = temp_pair("symlink")?;
+        let elsewhere = linked.join("elsewhere");
+        std::fs::create_dir_all(&elsewhere)?;
+        std::os::unix::fs::symlink(&elsewhere, linked.join(".cursor"))?;
+        let cmd = parse_command([
+            "logbrew", "mcp", "install", "--client", "claude", "--client", "cursor", "--yes",
+        ])?;
+        let mut out = Vec::new();
+        let err = execute_command(&cmd, &install_env(&linked, &link_home), &mut out)
+            .await
+            .err()
+            .ok_or("symlinked directory must fail closed")?;
+        assert!(matches!(
+            err,
+            RuntimeError::Unavailable {
+                message: "mcp install does not write through symlinks or unreadable files",
+                ..
+            }
+        ));
+        assert!(!linked.join(".mcp.json").exists() && !elsewhere.join("mcp.json").exists());
+    }
+    Ok(())
+});

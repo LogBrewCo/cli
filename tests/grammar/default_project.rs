@@ -157,6 +157,7 @@ fn extracted_project(command: &Command) -> Option<&str> {
         | Command::Operations { .. }
         | Command::McpGrants { .. }
         | Command::McpServe { .. }
+        | Command::McpInstall { .. }
         | Command::Local { .. }
         | Command::ProjectKeyList { .. }
         | Command::ProjectArchivedList { .. }

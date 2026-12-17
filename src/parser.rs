@@ -507,12 +507,15 @@ fn set_local_port(port: &mut Option<u16>, value: &str) -> Result<(), CliError> {
 /// Maximum distinct `--project` filters accepted by `logbrew mcp serve`.
 const MCP_SERVE_PROJECT_LIMIT: usize = 50;
 
-/// Parses the closed MCP command grammar (`serve`, `grants`, and `revoke`).
+/// Parses the closed MCP command grammar (`install`, `serve`, `grants`, and `revoke`).
 fn parse_mcp(args: &[String]) -> Result<Command, CliError> {
     if args.first().is_some_and(|arg| arg == "serve") {
         return parse_mcp_serve(&args[1..]);
     }
     let normalized = move_leading_json_to_tail(args);
+    if normalized.first().is_some_and(|arg| arg == "install") {
+        return parse_mcp_install(&normalized[1..]);
+    }
     let json_count = normalized.iter().filter(|value| *value == "--json").count();
     let values = normalized
         .iter()
@@ -530,6 +533,69 @@ fn parse_mcp(args: &[String]) -> Result<Command, CliError> {
         }
         _ => Err(CliError::InvalidMcpCommand),
     }
+}
+
+/// Parses `logbrew mcp install [--client <name>]... [--dry-run] [--yes] [--json]`.
+fn parse_mcp_install(args: &[String]) -> Result<Command, CliError> {
+    let mut clients = Vec::new();
+    let mut dry_run = false;
+    let mut yes = false;
+    let mut json = false;
+    let mut index = 0;
+
+    while let Some(arg) = args.get(index) {
+        if let Some(value) = arg.strip_prefix("--client=") {
+            push_mcp_install_client(&mut clients, value)?;
+            index += 1;
+            continue;
+        }
+        match arg.as_str() {
+            "--client" => {
+                let Some(value) = args.get(index + 1) else {
+                    return Err(CliError::InvalidMcpCommand);
+                };
+                push_mcp_install_client(&mut clients, value.as_str())?;
+                index += 2;
+            }
+            "--dry-run" if !dry_run => {
+                dry_run = true;
+                index += 1;
+            }
+            "--yes" if !yes => {
+                yes = true;
+                index += 1;
+            }
+            "--json" if !json => {
+                json = true;
+                index += 1;
+            }
+            _ => return Err(CliError::InvalidMcpCommand),
+        }
+    }
+
+    Ok(Command::McpInstall {
+        options: crate::McpInstallOptions {
+            clients,
+            dry_run,
+            yes,
+        },
+        json,
+    })
+}
+
+/// Validates and appends one unique MCP client target to `clients`.
+fn push_mcp_install_client(
+    clients: &mut Vec<crate::McpInstallClient>,
+    value: &str,
+) -> Result<(), CliError> {
+    let Some(client) = crate::McpInstallClient::parse(value) else {
+        return Err(CliError::InvalidMcpCommand);
+    };
+    if clients.contains(&client) {
+        return Err(CliError::InvalidMcpCommand);
+    }
+    clients.push(client);
+    Ok(())
 }
 
 /// Parses `logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>]`.

@@ -82,6 +82,7 @@ Usage:
   logbrew projects delete <project_id> --confirm <project_id> [--json]
   logbrew usage [--json]
   logbrew local [--port <port>] [--json] [--quiet]
+  logbrew mcp install [--client claude|cursor|vscode|codex|opencode]... [--dry-run] [--yes] [--json]
   logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>]
   logbrew mcp grants [--json]
   logbrew mcp revoke <grant_id> --yes [--json]
@@ -261,7 +262,8 @@ pip install, setup installs the Python SDK into a new .venv. It prints the comma
 event back. It changes only files in the project directory. Run it again at any time; it keeps what \
 is already set up. --json lists every step and file change.
 --mcp adds the hosted MCP server to the project config of detected agent clients: Claude Code \
-(.mcp.json), Cursor (.cursor/mcp.json), and VS Code (.vscode/mcp.json). In a terminal, setup asks first.
+(.mcp.json), Cursor (.cursor/mcp.json), VS Code (.vscode/mcp.json), Codex (.codex/config.toml), \
+and OpenCode (opencode.json). In a terminal, setup asks first.
 --sample-data loads a removable sample trace, logs, actions, and issue into a project that has no \
 events yet, so the dashboard has data to explore. Sample data is never billed.
 Without --yes and outside a terminal, setup detects supported project manifests and prints a \
@@ -604,9 +606,18 @@ Next: run logbrew operations list to rank every operation.";
 /// MCP server and client grant help text.
 const MCP_HELP: &str = "\
 Usage:
+  logbrew mcp install [--client claude|cursor|vscode|codex|opencode]... [--dry-run] [--yes] [--json]
   logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>]
   logbrew mcp grants [--json]
   logbrew mcp revoke <grant_id> --yes [--json]
+
+logbrew mcp install configures the hosted LogBrew MCP server (https://logbrew.co/mcp) in
+project config files without running SDK setup. Supported clients: Claude Code (.mcp.json),
+Cursor (.cursor/mcp.json), VS Code (.vscode/mcp.json), Codex (.codex/config.toml), and
+OpenCode (opencode.json). Without --client, it detects clients in the current or home
+directory. Existing servers and settings stay intact; symlinks and malformed files fail closed.
+Pass --dry-run to preview diffs without writing files, --yes to skip confirmation prompts,
+and --json for structured output.
 
 logbrew mcp serve runs a local stdio MCP server that reuses your stored logbrew login
 credentials or LOGBREW_TOKEN. Coding agents connect without a second browser sign-in.
@@ -617,7 +628,7 @@ Diagnostics stay off stdout so JSON-RPC framing stays clean.
 
 grants and revoke list AI clients connected to the hosted LogBrew MCP server or revoke
 one client by grant ID. Both need account sign-in; project ingest keys are refused.
-Next: run logbrew mcp serve to start the local MCP server, or logbrew mcp grants to list connected clients.";
+Next: run logbrew mcp install to configure your AI client, logbrew mcp serve to start the local MCP server, or logbrew mcp grants to list connected clients.";
 
 /// Local no-account collector help text.
 const LOCAL_HELP: &str = "\

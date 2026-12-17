@@ -18,6 +18,7 @@ mod local_collector;
 mod login_loopback;
 mod logout_sessions;
 mod mcp_grants;
+mod mcp_install;
 mod mcp_serve;
 mod native_debug_artifact_upload;
 mod native_debug_artifact_upload_bounds;

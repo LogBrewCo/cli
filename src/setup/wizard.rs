@@ -491,7 +491,7 @@ fn plan<R: BufRead, W: Write>(
     let clients = recipe::mcp(dir, env.home.as_deref());
     let edits = clients
         .iter()
-        .filter_map(|(client, action)| Some((client.name, action.edit()?)))
+        .filter_map(|(client, action)| Some((client.display_name(), action.edit()?)))
         .collect::<Vec<_>>();
     let names = edits
         .iter()
@@ -534,7 +534,7 @@ fn plan<R: BufRead, W: Write>(
             "status": status,
             "clients": clients
                 .iter()
-                .map(|(client, _)| serde_json::json!({"name": client.name, "config": client.path}))
+                .map(|(client, _)| serde_json::json!({"name": client.display_name(), "config": client.config_path()}))
                 .collect::<Vec<_>>(),
         }),
     })
@@ -948,59 +948,17 @@ fn gitignore_change(dir: &Path, env_file: &str) -> Option<FileChange> {
 
 /// Renders a unified-style diff; env files show only added lines, never existing values.
 fn diff(change: &FileChange) -> String {
-    let before = change
-        .before
-        .as_deref()
-        .unwrap_or_default()
-        .lines()
-        .collect::<Vec<_>>();
-    let after = change.after.lines().collect::<Vec<_>>();
-    let prefix = before
-        .iter()
-        .zip(&after)
-        .take_while(|(left, right)| left == right)
-        .count();
-    let suffix = before[prefix..]
-        .iter()
-        .rev()
-        .zip(after[prefix..].iter().rev())
-        .take_while(|(left, right)| left == right)
-        .count();
     let context = if change.path.starts_with(".env") {
         0
     } else {
         2
     };
-    let mut text = format!(
-        "--- {}\n+++ b/{}\n",
-        if change.before.is_some() {
-            format!("a/{}", change.path)
-        } else {
-            String::from("/dev/null")
-        },
-        change.path
-    );
-    let lines = |text: &mut String, mark: char, slice: &[&str]| {
-        for line in slice {
-            text.push(mark);
-            text.push_str(line);
-            text.push('\n');
-        }
-    };
-    lines(
-        &mut text,
-        ' ',
-        &before[prefix.saturating_sub(context)..prefix],
-    );
-    lines(&mut text, '-', &before[prefix..before.len() - suffix]);
-    lines(&mut text, '+', &after[prefix..after.len() - suffix]);
-    let end = before.len() - suffix;
-    lines(
-        &mut text,
-        ' ',
-        &before[end..before.len().min(end + context)],
-    );
-    text
+    crate::mcp_install::unified_diff(
+        change.path.as_str(),
+        change.before.as_deref(),
+        change.after.as_str(),
+        context,
+    )
 }
 
 /// Writes one change if the file still matches what was shown, never through a symlink.
@@ -1009,42 +967,27 @@ fn write_change(
     change: &FileChange,
     replace: &dyn Fn(&str) -> String,
 ) -> Result<(), RuntimeError> {
-    let path = safe_path(dir, change.path.as_str())?;
-    if recipe::read(dir, change.path.as_str()) != change.before
-        || (change.before.is_none() && std::fs::symlink_metadata(path.as_path()).is_ok())
-    {
-        return Err(RuntimeError::Unavailable {
+    let contents = replace(change.after.as_str());
+    crate::mcp_install::write_atomic_checked(
+        dir,
+        change.path.as_str(),
+        change.before.as_deref(),
+        contents.as_str(),
+        change.path.starts_with(".env"),
+    )
+    .map_err(|error| match error {
+        crate::mcp_install::CheckedWriteError::Symlink => unsafe_file(),
+        crate::mcp_install::CheckedWriteError::Changed => RuntimeError::Unavailable {
             message: "a project file changed while setup ran",
             next: "rerun logbrew setup",
-        });
-    }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let mut file = atomic_write_file::AtomicWriteFile::open(path.as_path())?;
-    #[cfg(unix)]
-    if change.before.is_none() && change.path.starts_with(".env") {
-        use std::os::unix::fs::PermissionsExt as _;
-        file.as_file()
-            .set_permissions(std::fs::Permissions::from_mode(0o600))?;
-    }
-    file.write_all(replace(change.after.as_str()).as_bytes())?;
-    file.commit()?;
-    Ok(())
+        },
+        crate::mcp_install::CheckedWriteError::Io(io_error) => RuntimeError::Io(io_error),
+    })
 }
 
 /// Joins a planned path to the project directory, refusing any symlinked component.
 fn safe_path(dir: &Path, relative: &str) -> Result<std::path::PathBuf, RuntimeError> {
-    let mut path = dir.to_path_buf();
-    for component in Path::new(relative).components() {
-        path.push(component);
-        if std::fs::symlink_metadata(path.as_path())
-            .is_ok_and(|metadata| metadata.file_type().is_symlink())
-        {
-            return Err(unsafe_file());
-        }
-    }
-    Ok(path)
+    crate::mcp_install::check_no_symlinks(dir, relative).ok_or_else(unsafe_file)
 }
 
 /// Runs the install command in the project directory; its output goes to stderr.
