@@ -115,7 +115,7 @@ checked = 2026-12-13
 id = "npm-packaging"
 risk = "npm packages that run install scripts or install the wrong binary"
 tool = "Node.js and npm (packaging tests and trusted publishing, not quality tools)"
-version = "26.15.0"
+version = "26.15.1"
 pins = [".github/workflows/ci.yml::node-version: \"@VERSION@\"", ".github/workflows/publish-npm-trusted.yml::node-version: \"@VERSION@\""]
 uses = ["actions/setup-node"]
 commands = ["npm", "npm ci", "npm publish", "npm view", "npx", "scripts/npm-lock-tarballs.sh", "scripts/test-npm-lock-tarballs.sh", "node_modules/.bin/logbrew"]
@@ -124,9 +124,9 @@ config = "scripts/npm-packages.sh"
 conflicts = "npm here installs and publishes the release; it does not check code"
 exceptions = "none"
 runtime = "install step: Linux arm64 max 8 s, macOS max 8 s (n=45 each); npm self-update once took 246 s on macOS"
-findings = "recheck 2026-12-13: npm-install now uses the npm 11.21.3 bundled with Node.js 26.15.0 LTS, matching publish-npm-trusted.yml, and removes .github/npm/package-lock.json. 2026-11-23: the npm-install jobs now install the packed packages from a lockfile that pins their sha512 (scripts/test-npm-lock-tarballs.sh proves npm ci refuses other bytes). npm ci refuses --global, so the job runs the node_modules/.bin launcher that a global install also makes"
+findings = "recheck 2026-12-18: updated to Node.js 26.15.1 LTS (2026-12-17, bundling npm 11.21.3) for the V8 JSON.parse() use-after-free fix (CVE-2026-143945, nodejs/node#68338); npm-install and publish-npm-trusted.yml both use the bundled npm 11.21.3. 2026-11-23: the npm-install jobs now install the packed packages from a lockfile that pins their sha512 (scripts/test-npm-lock-tarballs.sh proves npm ci refuses other bytes). npm ci refuses --global, so the job runs the node_modules/.bin launcher that a global install also makes"
 replaces = "none"
-checked = 2026-12-13
+checked = 2026-12-18
 
 [[tool]]
 id = "repository-tests"
