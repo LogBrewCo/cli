@@ -14,8 +14,11 @@ human output, clear `Next:` recovery steps, and token-safe diagnostics.
 product analytics for developers and AI agents. Every account starts with a
 generous free tier, no card needed: 100,000 errors, 50 GB of logs and actions,
 50 GB of app metrics, 50 million trace spans per month, 30-day retention, and
-unlimited team members and projects. See
-[LogBrew pricing](https://logbrew.co/en/pricing) for current plan limits.
+unlimited team members and projects. See the
+[CLI guide](https://docs.logbrew.co/guides/cli) for full command walkthroughs,
+the [LogBrew MCP server](https://logbrew.co/en/mcp-server) to connect any AI
+coding agent, and [LogBrew pricing](https://logbrew.co/en/pricing) for current
+plan limits.
 
 ## Install or update
 
@@ -474,8 +477,9 @@ bodies are limited to 1 MiB. Press Ctrl-C to stop.
 
 ### Configure the hosted MCP server
 
-Configure the hosted LogBrew MCP server (`https://logbrew.co/mcp`) in project
-client config files without running SDK setup:
+Configure the hosted [LogBrew MCP server](https://logbrew.co/en/mcp-server)
+(`https://logbrew.co/mcp`) in project client config files without running SDK
+setup:
 
 ```bash
 logbrew mcp install --dry-run
@@ -602,6 +606,7 @@ for its project only. It cannot read data or send telemetry.
 | --- | --- |
 | LogBrew website | [logbrew.co](https://logbrew.co) |
 | Pricing and free tier | [logbrew.co/en/pricing](https://logbrew.co/en/pricing) |
+| Hosted MCP server overview | [logbrew.co/en/mcp-server](https://logbrew.co/en/mcp-server) |
 | CLI installation and usage guide | [docs.logbrew.co/guides/cli](https://docs.logbrew.co/guides/cli) |
 | CLI command reference | [docs.logbrew.co/reference/cli](https://docs.logbrew.co/reference/cli) |
 | GitHub Action guide | [docs.logbrew.co/guides/github-action](https://docs.logbrew.co/guides/github-action) |
@@ -610,7 +615,7 @@ for its project only. It cannot read data or send telemetry.
 | Agent skill document | [docs.logbrew.co/skill.md](https://docs.logbrew.co/skill.md) |
 | Tessl registry listing | [tessl.io/registry/logbrew/logbrew](https://tessl.io/registry/logbrew/logbrew) |
 | Official SDKs | [LogBrewCo/sdk](https://github.com/LogBrewCo/sdk) |
-| Hosted MCP server | [LogBrewCo/mcp](https://github.com/LogBrewCo/mcp) |
+| Hosted MCP server repository | [LogBrewCo/mcp](https://github.com/LogBrewCo/mcp) |
 | Product documentation source | [LogBrewCo/docs](https://github.com/LogBrewCo/docs) |
 | Agent skills and plugins | [LogBrewCo/observability](https://github.com/LogBrewCo/observability) |
 | Homebrew tap | [LogBrewCo/homebrew-tap](https://github.com/LogBrewCo/homebrew-tap) |
