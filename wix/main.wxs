@@ -69,7 +69,7 @@
 
         <Package Id='*'
             Keywords='Installer'
-            Description='Developer-first observability command-line interface'
+            Description='CLI and local MCP server for LogBrew errors, logs, traces, metrics, and analytics'
             Manufacturer='LogBrewCo'
             InstallerVersion='450'
             Languages='1033'
