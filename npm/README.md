@@ -133,5 +133,7 @@ watch, and agent workflows. `logbrew help <topic>` explains one command.
 ## Links
 
 - Documentation: <https://docs.logbrew.co/guides/cli>
+- Hosted MCP server: <https://logbrew.co/en/mcp-server>
+- Pricing and free tier: <https://logbrew.co/en/pricing>
 - Source code and issues: <https://github.com/LogBrewCo/cli>
 - LogBrew: <https://logbrew.co>

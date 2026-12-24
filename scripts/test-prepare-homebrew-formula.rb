@@ -147,20 +147,25 @@ class PrepareHomebrewFormulaTest < Minitest::Test
     assert_closed_failure(generated_formula, "1.2.4")
   end
 
-  def test_normalizes_the_released_legacy_description
-    source = generated_formula.sub(
-      "Developer-first observability command-line interface",
+  def test_normalizes_accepted_source_descriptions
+    [
+      "CLI and local MCP server for LogBrew errors, logs, traces, metrics, and analytics",
       "Public command-line interface for LogBrew.",
-    )
-    with_formula(source) do |path, _directory|
-      _stdout, _stderr, status = prepare(path)
-      assert status.success?
-      prepared = File.read(path, encoding: Encoding::UTF_8)
-      assert_includes(
-        prepared,
-        'desc "Developer-first observability command-line interface"',
+    ].each do |legacy_desc|
+      source = generated_formula.sub(
+        "Developer-first observability command-line interface",
+        legacy_desc,
       )
-      refute_includes prepared, "Public command-line interface for LogBrew."
+      with_formula(source) do |path, _directory|
+        _stdout, _stderr, status = prepare(path)
+        assert status.success?
+        prepared = File.read(path, encoding: Encoding::UTF_8)
+        assert_includes(
+          prepared,
+          'desc "Developer-first observability command-line interface"',
+        )
+        refute_includes prepared, legacy_desc
+      end
     end
   end
 

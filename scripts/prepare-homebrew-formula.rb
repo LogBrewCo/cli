@@ -7,6 +7,7 @@ FORMULA_SIZE_LIMIT = 128 * 1024
 EXPECTED_DESCRIPTION = "Developer-first observability command-line interface"
 ACCEPTED_SOURCE_DESCRIPTIONS = [
   EXPECTED_DESCRIPTION,
+  "CLI and local MCP server for LogBrew errors, logs, traces, metrics, and analytics",
   "Public command-line interface for LogBrew.",
 ].freeze
 EXPECTED_TARGETS = %w[

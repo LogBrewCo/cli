@@ -35,8 +35,9 @@ docker run --rm -e LOGBREW_TOKEN -v "$PWD:/work" logbrew/cli \
 ```
 
 Run the local stdio MCP server (`logbrew mcp serve`) so any AI coding agent can
-query LogBrew over stdin/stdout, or connect directly to the hosted MCP server
-at `https://logbrew.co/mcp`:
+query LogBrew over stdin/stdout, or connect directly to the
+[hosted MCP server](https://logbrew.co/en/mcp-server) at
+`https://logbrew.co/mcp`:
 
 ```sh
 docker run --rm -i -e LOGBREW_TOKEN logbrew/cli mcp serve
@@ -73,7 +74,8 @@ labels record the version and source commit.
 - Website: [logbrew.co](https://logbrew.co)
 - CLI guide: [docs.logbrew.co/guides/cli](https://docs.logbrew.co/guides/cli)
 - CLI reference: [docs.logbrew.co/reference/cli](https://docs.logbrew.co/reference/cli)
-- Hosted MCP server: `https://logbrew.co/mcp`
+- Hosted MCP server overview: [logbrew.co/en/mcp-server](https://logbrew.co/en/mcp-server)
+- Hosted MCP server endpoint: `https://logbrew.co/mcp`
 - Source code and other installs (npm, Homebrew, Cargo, Snap, shell, MSI):
   [github.com/LogBrewCo/cli](https://github.com/LogBrewCo/cli)
 - License: MIT
