@@ -140,9 +140,9 @@ config = "each script"
 conflicts = "none known"
 exceptions = "none"
 runtime = "SDK versions step: local n=2, max 25 s, of which 18 s waits out the test registry's 429 answers; before that test, CI push n=5, max 5 s; pull request n=6, max 3 s"
-findings = "2026-12-02: Maven Central answered 429 four times in 7 s and failed the SDK version check; it now retries rate limits and server errors for up to 5 minutes and fails at once on a 404"
+findings = "2026-12-02: Maven Central answered 429 four times in 7 s and failed the SDK version check; it now retries rate limits and server errors for up to 5 minutes and fails at once on a 404. 2026-12-25: rechecked all repository script suites (tool-matrix, dependabot, suppressions, release preflight, npm-lock-tarballs, linux-release-binaries, sync-docker-hub-metadata, installed-release-attestation, and public-install-smoke) locally and verified Push on main CI green at 7ac16eb"
 replaces = "none"
-checked = 2026-12-02
+checked = 2026-12-25
 
 [[tool]]
 id = "public-guard"
@@ -164,17 +164,17 @@ checked = 2026-12-13
 id = "container-image"
 risk = "a logbrew/cli image that does not run the attested release binary, reports another version, or misses linux/amd64 or linux/arm64"
 tool = "Docker on the runner for each architecture's build and run; BuildKit (moby/buildkit) for the two-platform push"
-version = "0.35.1"
-pins = [".github/workflows/publish-docker-hub.yml::moby/buildkit:v@VERSION@@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c", "docker/Dockerfile::FROM debian:trixie-slim@sha256:"]
+version = "0.35.2"
+pins = [".github/workflows/publish-docker-hub.yml::moby/buildkit:v@VERSION@@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c", "docker/Dockerfile::FROM debian:trixie-slim@sha256:"]
 commands = ["docker", "scripts/linux-release-binaries.sh", "scripts/sync-docker-hub-metadata.sh"]
 runs_in = "Release workflow, every pull request and release tag: builds the image on amd64 and arm64 and runs logbrew --version in it; on a release tag with the Docker Hub secrets set, pushes logbrew/cli:VERSION and latest"
 config = "docker/Dockerfile; Dependabot updates the Debian base digest"
 conflicts = "none known"
 exceptions = "none"
 runtime = "pull request n=1: image job amd64 28 s, arm64 14 s; p99 unsupported"
-findings = "2026-12-03: scripts/linux-release-binaries.sh refused the v0.1.97 archive when checked against the v0.1.96 tag, against the CI workflow, and with 1 byte appended"
+findings = "2026-12-03: scripts/linux-release-binaries.sh refused the v0.1.97 archive when checked against the v0.1.96 tag, against the CI workflow, and with 1 byte appended. 2026-12-25: bumped moby/buildkit from v0.35.1 to v0.35.2 (2026-12-10, past 7-day cooldown, verified multi-arch OCI index digest including linux/amd64 and linux/arm64), picking up 9 security fixes (GHSA-629v-58qm-3gw6, GHSA-43mw-2ggh-m759, GHSA-vwjg-v86h-w7hx, GHSA-9524-c648-7r6j, GHSA-2mhm-hpgm-wp93, GHSA-8xhm-pfx2-vgm2, GHSA-jhrp-65gh-wmqg, GHSA-5xgc-gv33-27m7, GHSA-q3w6-f9jc-6rqw)"
 replaces = "none"
-checked = 2026-12-03
+checked = 2026-12-25
 
 [[tool]]
 id = "snapcraft"
