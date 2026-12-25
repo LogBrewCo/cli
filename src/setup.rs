@@ -22,13 +22,13 @@ const PACKAGE_NEXT_STEP: &str =
 // version appears; `scripts/check-sdk-versions.sh` fails CI when one is not the newest
 // release on its registry or tag list.
 /// Newest `co.logbrew:logbrew-sdk` release on Maven Central.
-pub const JAVA_SDK_VERSION: &str = "0.1.18";
+pub const JAVA_SDK_VERSION: &str = "0.1.19";
 /// Newest `logbrew-sdk` gem release on `RubyGems`.
-pub const RUBY_SDK_VERSION: &str = "0.1.23";
+pub const RUBY_SDK_VERSION: &str = "0.1.24";
 /// Newest `LogBrew.AspNetCore` release on `NuGet`.
-pub const ASPNETCORE_VERSION: &str = "0.1.7";
+pub const ASPNETCORE_VERSION: &str = "0.1.8";
 /// Newest Swift package release tag (`v<version>`) in the public SDK repository.
-pub const SWIFT_SDK_VERSION: &str = "0.1.28";
+pub const SWIFT_SDK_VERSION: &str = "0.1.29";
 /// Newest Objective-C release tag (`objc/logbrew-objc/v<version>`).
 pub const OBJC_VERSION: &str = "0.2.3";
 /// Newest C++ release tag (`cpp/logbrew-cpp/v<version>`).
