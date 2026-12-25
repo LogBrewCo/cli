@@ -320,8 +320,8 @@ jobs:
       release_tag: ${{ needs.plan.outputs.tag }}
       publish: ${{ github.event_name == 'push' && (!fromJson(needs.plan.outputs.val).announcement_is_prerelease || fromJson(needs.plan.outputs.val).publish_prereleases) }}
     secrets:
-      DOCKERHUB_USERNAME: ${{ github.event_name == 'push' && secrets.DOCKERHUB_USERNAME || '' }}
-      DOCKERHUB_TOKEN: ${{ github.event_name == 'push' && secrets.DOCKERHUB_TOKEN || '' }}
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     permissions:
       contents: read
 
@@ -333,6 +333,6 @@ jobs:
       release_tag: ${{ needs.plan.outputs.tag }}
       publish: ${{ github.event_name == 'push' && (!fromJson(needs.plan.outputs.val).announcement_is_prerelease || fromJson(needs.plan.outputs.val).publish_prereleases) }}
     secrets:
-      SNAPCRAFT_STORE_CREDENTIALS: ${{ github.event_name == 'push' && secrets.SNAPCRAFT_STORE_CREDENTIALS || '' }}
+      SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
     permissions:
       contents: read

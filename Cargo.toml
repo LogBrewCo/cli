@@ -1,6 +1,6 @@
 [package]
 name = "logbrew-cli"
-version = "0.1.101"
+version = "0.1.102"
 edition = "2024"
 rust-version = "1.87"
 description = "CLI and local MCP server for LogBrew errors, logs, traces, metrics, and analytics"
