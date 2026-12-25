@@ -189,6 +189,14 @@ fn publication_requires_verified_source_and_single_upload() {
         ]
     ));
     assert_eq!(SNAP.matches("environment: release").count(), 1);
+    for secret_pass in [
+        "HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}",
+        "DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}",
+        "DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}",
+        "SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}",
+    ] {
+        assert!(RELEASE.contains(secret_pass), "missing {secret_pass}");
+    }
     assert!(ordered(
         SNAP,
         &[
