@@ -1,23 +1,27 @@
 name: logbrew
 title: LogBrew CLI
 icon: snap/gui/icon.png
-summary: Error tracking, logs, and performance monitoring from your terminal
+summary: CLI and MCP server for errors, logs, traces, metrics, and product analytics
 description: |
-  LogBrew puts error tracking, log management, and application performance
-  monitoring in one tool. It groups errors into issues and links each one to
-  its logs, trace, release, and affected users. The `logbrew` command brings
-  that data to your terminal, your CI jobs, and any AI coding agent.
+  LogBrew combines error tracking, logs, distributed traces, metrics,
+  OpenTelemetry (OTLP), and product analytics in one tool. It groups errors
+  into issues and links each one to its logs, trace, release, and affected
+  users. The `logbrew` command brings that data to your terminal, your CI
+  jobs, and any AI coding agent.
 
   - `logbrew setup` installs the LogBrew SDK in your project, writes the key,
     adds the init code, and sends a test event
-  - Read issues, logs, traces, and releases, with stable JSON for scripts
+  - Read issues, logs, distributed traces, metrics, releases, and product
+    analytics with stable JSON output for scripts and AI coding agents
   - Run `logbrew local` to inspect SDK and OTLP/HTTP JSON telemetry locally with no account
-  - Run `logbrew mcp serve` to connect any AI coding agent over local stdio MCP, or use https://logbrew.co/mcp
+  - Run `logbrew mcp serve` to connect any AI coding agent over local stdio MCP,
+    or use the hosted MCP server at https://logbrew.co/mcp (https://logbrew.co/en/mcp-server)
   - Record deploys and upload iOS dSYM and Android debug files from CI
 
-  Every feature is on every plan. The generous free tier includes 100,000 errors,
-  50 GB of logs and actions, 50 GB of app metrics, and 50 million trace spans a
-  month with unlimited team members, and needs no card. Sign up at https://logbrew.co
+  Every account starts with a generous free tier, no card needed: 100,000 errors,
+  50 GB of logs and actions, 50 GB of app metrics, 50 million trace spans per
+  month, 30-day retention, and unlimited team members and projects. See the CLI
+  guide at https://docs.logbrew.co/guides/cli and sign up at https://logbrew.co
 website: https://logbrew.co
 source-code: https://github.com/LogBrewCo/cli
 issues: https://github.com/LogBrewCo/cli/issues

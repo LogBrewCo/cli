@@ -4,10 +4,11 @@
 # Prepare cargo-dist's LogBrew formula for strict Homebrew validation.
 
 FORMULA_SIZE_LIMIT = 128 * 1024
-EXPECTED_DESCRIPTION = "Developer-first observability command-line interface"
+EXPECTED_DESCRIPTION = "CLI and MCP server for LogBrew errors, logs, traces, metrics, and analytics"
 ACCEPTED_SOURCE_DESCRIPTIONS = [
   EXPECTED_DESCRIPTION,
   "CLI and local MCP server for LogBrew errors, logs, traces, metrics, and analytics",
+  "Developer-first observability command-line interface",
   "Public command-line interface for LogBrew.",
 ].freeze
 EXPECTED_TARGETS = %w[

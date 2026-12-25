@@ -99,4 +99,4 @@ jobs:
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: bash scripts/sync-docker-hub-metadata.sh logbrew/cli "LogBrew CLI for error tracking, logs, traces, metrics, local OTLP collection, and MCP." docker/README.md
+        run: bash scripts/sync-docker-hub-metadata.sh logbrew/cli "LogBrew CLI and MCP server for errors, logs, traces, metrics, OTLP, and analytics" docker/README.md
