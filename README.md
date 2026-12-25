@@ -243,7 +243,8 @@ not signed in and `LOGBREW_SERVER_API_KEY` plus a project ID (`--project`,
 environment, `.env.local`, or `.env`, setup skips browser sign-in, installs the
 SDK, writes the init code, and verifies the key directly through SDK ingest. Add
 `--mcp` to add the hosted MCP server to the project config of detected agent
-clients (Claude Code, Cursor, and VS Code), `--project <project_id>` to use an
+clients (Claude Code, Grok Build (formerly Cursor), and VS Code),
+`--project <project_id>` to use an
 existing project, and `--sample-data` to load a removable sample trace, logs,
 actions, and issue into a project that has no events yet. Sample data is never
 billed.
@@ -484,19 +485,24 @@ setup:
 ```bash
 logbrew mcp install --dry-run
 logbrew mcp install --client claude --yes
+logbrew mcp install --client cursor --yes
 ```
 
-`logbrew mcp install` supports Claude Code (`.mcp.json`), Cursor
-(`.cursor/mcp.json`), VS Code (`.vscode/mcp.json`), Codex
-(`.codex/config.toml`), and OpenCode (`opencode.json`). Without `--client`, it
-detects clients in the current or home directory. It preserves existing servers
-and settings, and fails closed on symlinks or malformed config files.
+`logbrew mcp install` supports Claude Code (`--client claude`, `.mcp.json`),
+Grok Build (formerly Cursor; `--client cursor`, `.cursor/mcp.json`), VS Code
+(`--client vscode`, `.vscode/mcp.json`), Codex (`--client codex`,
+`.codex/config.toml`), and OpenCode (`--client opencode`, `opencode.json`).
+Without `--client`, it detects clients in the current or home directory. It
+preserves existing servers and settings, and fails closed on symlinks or
+malformed config files. For Gemini CLI or any other MCP-compatible client,
+point the client at `https://logbrew.co/mcp` or run `logbrew mcp serve`.
 
 ### Connect an AI agent without a second sign-in
 
 If you already signed in with `logbrew login` or set `LOGBREW_TOKEN`, run the
-local stdio MCP server so any MCP-compatible AI agent reuses your stored CLI
-credentials instead of opening a second browser OAuth flow:
+local stdio MCP server so any MCP-compatible AI coding agent, including Claude
+Code, Grok Build (formerly Cursor), Codex, and Gemini CLI, reuses your stored
+CLI credentials instead of opening a second browser OAuth flow:
 
 ```bash
 logbrew mcp serve
