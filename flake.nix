@@ -1,5 +1,5 @@
 {
-  description = "LogBrew CLI for error tracking, logs, traces, metrics, local OTLP collection, and MCP";
+  description = "LogBrew CLI and MCP server for errors, logs, traces, metrics, OTLP, and analytics";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -55,7 +55,7 @@
           doInstallCheck = true;
 
           meta = {
-            description = "Command-line interface for LogBrew error tracking, logs, traces, metrics, and MCP";
+            description = "CLI and local MCP server for LogBrew errors, logs, traces, metrics, OTLP, and analytics";
             homepage = "https://logbrew.co";
             changelog = "https://github.com/LogBrewCo/cli/releases/tag/v${version}";
             license = lib.licenses.mit;

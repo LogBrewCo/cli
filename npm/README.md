@@ -3,11 +3,15 @@
 The official [LogBrew](https://logbrew.co) command-line interface. The npm
 package is `logbrew-cli`, and it installs the `logbrew` command.
 
-Read logs, issues, traces, and releases from your terminal. Use `--json` for
-stable output to scripts and AI coding agents.
+Read errors, logs, distributed traces, metrics, releases, and product analytics
+from your terminal, run a local OpenTelemetry OTLP collector (`logbrew local`),
+or start a local stdio MCP server (`logbrew mcp serve`) with `--json` output for
+scripts and AI coding agents.
 
-LogBrew Free costs $0 and needs no card. It includes 100,000 errors and 50 GB
-of logs a month. Sign up at <https://logbrew.co>.
+Every account starts with a generous free tier, no card needed: 100,000 errors,
+50 GB of logs and actions, 50 GB of app metrics, 50 million trace spans per
+month, 30-day retention, and unlimited team members and projects. Sign up at
+<https://logbrew.co>.
 
 ## Install
 
@@ -118,6 +122,18 @@ logbrew status --json
 When a command fails, the output names the problem and the next step to fix
 it.
 
+## Local collector and MCP
+
+Inspect SDK and OpenTelemetry OTLP/HTTP telemetry locally without an account,
+install the hosted MCP server (`https://logbrew.co/mcp`) into your AI coding
+agent config, or run a local stdio MCP server:
+
+```bash
+logbrew local
+logbrew mcp install --dry-run
+logbrew mcp serve
+```
+
 ## More commands
 
 ```bash
@@ -132,7 +148,8 @@ watch, and agent workflows. `logbrew help <topic>` explains one command.
 
 ## Links
 
-- Documentation: <https://docs.logbrew.co/guides/cli>
+- Documentation: <https://docs.logbrew.co/introduction>
+- CLI guide: <https://docs.logbrew.co/guides/cli>
 - Hosted MCP server: <https://logbrew.co/en/mcp-server>
 - Pricing and free tier: <https://logbrew.co/en/pricing>
 - Source code and issues: <https://github.com/LogBrewCo/cli>
