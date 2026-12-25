@@ -126,13 +126,21 @@ it.
 
 Inspect SDK and OpenTelemetry OTLP/HTTP telemetry locally without an account,
 install the hosted MCP server (`https://logbrew.co/mcp`) into your AI coding
-agent config, or run a local stdio MCP server:
+agent config, or run a local stdio MCP server for Claude Code, Grok Build
+(formerly Cursor), Codex, Gemini CLI, and other MCP-compatible agents:
 
 ```bash
 logbrew local
 logbrew mcp install --dry-run
+logbrew mcp install --client cursor --yes
 logbrew mcp serve
 ```
+
+`logbrew mcp install` writes project MCP config for Claude Code (`.mcp.json`),
+Grok Build (formerly Cursor; `--client cursor`, `.cursor/mcp.json`), Codex
+(`.codex/config.toml`), VS Code (`.vscode/mcp.json`), and OpenCode
+(`opencode.json`). Use `https://logbrew.co/mcp` or `logbrew mcp serve` with
+Gemini CLI and other MCP-compatible clients.
 
 ## More commands
 
