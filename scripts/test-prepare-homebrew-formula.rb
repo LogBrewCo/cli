@@ -11,11 +11,12 @@ SUBJECT = File.join(ROOT, "scripts", "prepare-homebrew-formula.rb")
 
 class PrepareHomebrewFormulaTest < Minitest::Test
   VERSION = "1.2.3"
+  EXPECTED_DESCRIPTION = "CLI and MCP server for LogBrew errors, logs, traces, metrics, and analytics"
 
   def generated_formula
     <<~RUBY
       class Logbrew < Formula
-        desc "Developer-first observability command-line interface"
+        desc "#{EXPECTED_DESCRIPTION}"
         homepage "https://logbrew.co"
         version "#{VERSION}"
         if OS.mac?
@@ -113,6 +114,8 @@ class PrepareHomebrewFormulaTest < Minitest::Test
       assert_empty stderr
 
       prepared = File.read(path, encoding: Encoding::UTF_8)
+      assert_operator EXPECTED_DESCRIPTION.length, :<=, 80
+      assert_includes prepared, %(  desc "#{EXPECTED_DESCRIPTION}"\n)
       refute_includes prepared, %(  version "#{VERSION}")
       assert_includes prepared, "/releases/download/v#{VERSION}/"
       assert_equal 4, prepared.scan("/releases/download/v#{VERSION}/").length
@@ -147,20 +150,26 @@ class PrepareHomebrewFormulaTest < Minitest::Test
     assert_closed_failure(generated_formula, "1.2.4")
   end
 
-  def test_normalizes_the_released_legacy_description
-    source = generated_formula.sub(
+  def test_normalizes_accepted_source_descriptions
+    [
+      "CLI and local MCP server for LogBrew errors, logs, traces, metrics, and analytics",
       "Developer-first observability command-line interface",
       "Public command-line interface for LogBrew.",
-    )
-    with_formula(source) do |path, _directory|
-      _stdout, _stderr, status = prepare(path)
-      assert status.success?
-      prepared = File.read(path, encoding: Encoding::UTF_8)
-      assert_includes(
-        prepared,
-        'desc "Developer-first observability command-line interface"',
+    ].each do |legacy_desc|
+      source = generated_formula.sub(
+        EXPECTED_DESCRIPTION,
+        legacy_desc,
       )
-      refute_includes prepared, "Public command-line interface for LogBrew."
+      with_formula(source) do |path, _directory|
+        _stdout, _stderr, status = prepare(path)
+        assert status.success?
+        prepared = File.read(path, encoding: Encoding::UTF_8)
+        assert_includes(
+          prepared,
+          %(desc "#{EXPECTED_DESCRIPTION}"),
+        )
+        refute_includes prepared, legacy_desc
+      end
     end
   end
 

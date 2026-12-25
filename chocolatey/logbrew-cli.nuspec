@@ -6,7 +6,7 @@
     <title>LogBrew CLI</title>
     <authors>LogBrew</authors>
     <owners>LogBrew</owners>
-    <projectUrl>https://docs.logbrew.co/guides/cli</projectUrl>
+    <projectUrl>https://logbrew.co</projectUrl>
     <iconUrl>https://cdn.jsdelivr.net/gh/LogBrewCo/sdk@v0.1.26/assets/brand/app-store-icon-1024.png</iconUrl>
     <copyright>Copyright (c) 2026 LogBrew</copyright>
     <licenseUrl>https://github.com/LogBrewCo/cli/blob/main/LICENSE</licenseUrl>
@@ -15,11 +15,11 @@
     <packageSourceUrl>https://github.com/LogBrewCo/cli/tree/main/chocolatey</packageSourceUrl>
     <docsUrl>https://docs.logbrew.co/guides/cli</docsUrl>
     <bugTrackerUrl>https://github.com/LogBrewCo/cli/issues</bugTrackerUrl>
-    <tags>logbrew cli error-monitoring error-tracking apm logging tracing observability opentelemetry mcp</tags>
-    <summary>Set up error monitoring in your app and read issues, traces, and logs from the terminal.</summary>
-    <description>The logbrew command sets up the LogBrew SDK in your project with one command, then lets you read issues, stack traces, distributed traces, and logs from the terminal. Run logbrew local to inspect telemetry without an account or logbrew mcp serve to connect any AI coding agent. Add --json to any command so scripts and AI agents can read the output.
+    <tags>logbrew cli error-monitoring error-tracking apm logging tracing distributed-tracing metrics product-analytics observability opentelemetry mcp ai-agents</tags>
+    <summary>CLI and local MCP server for LogBrew errors, logs, traces, metrics, and product analytics.</summary>
+    <description>The logbrew command sets up the LogBrew SDK in your project with one command, then lets you read errors, stack traces, logs, distributed traces, metrics, and product analytics from the terminal. Run logbrew local to inspect SDK and OpenTelemetry OTLP telemetry without an account, or logbrew mcp serve to connect any AI coding agent (hosted MCP at https://logbrew.co/mcp, overview at https://logbrew.co/en/mcp-server). Add --json to any command for stable script and agent output.
 
-LogBrew is error monitoring, performance monitoring, and log management in one tool, with a generous free tier and no card needed. See https://logbrew.co.</description>
+LogBrew combines error tracking, logs, distributed tracing, metrics, OpenTelemetry (OTLP), and product analytics with a generous free tier, no card needed. See https://logbrew.co.</description>
     <releaseNotes>https://github.com/LogBrewCo/cli/releases/tag/v0.1.100</releaseNotes>
   </metadata>
   <files>
