@@ -602,57 +602,53 @@ fn parses_json_help_as_agent_output_topic() {
 
 #[test]
 fn parses_subcommand_resource_help_as_real_user_topics() {
-    let cases = [
-        (
-            &["logbrew", "watch", "logs", "--help"][..],
-            HelpTopic::Watch,
-        ),
-        (
-            &["logbrew", "help", "watch", "actions"][..],
-            HelpTopic::Watch,
-        ),
-        (&["logbrew", "watch", "help", "logs"][..], HelpTopic::Watch),
-        (
-            &["logbrew", "watch", "event", "--help"][..],
-            HelpTopic::Watch,
-        ),
-        (
-            &["logbrew", "help", "watch", "events"][..],
-            HelpTopic::Watch,
-        ),
-        (
-            &["logbrew", "explain", "trace", "--help"][..],
-            HelpTopic::Explain,
-        ),
-        (
-            &["logbrew", "help", "explain", "issue"][..],
-            HelpTopic::Explain,
-        ),
-        (
-            &["logbrew", "explain", "help", "trace"][..],
-            HelpTopic::Explain,
-        ),
-        (&["logbrew", "set", "issue", "--help"][..], HelpTopic::Set),
-        (&["logbrew", "help", "set", "issue"][..], HelpTopic::Set),
-        (&["logbrew", "set", "help", "issue"][..], HelpTopic::Set),
-        (&["logbrew", "help", "resolve", "issue"][..], HelpTopic::Set),
-        (&["logbrew", "help", "close", "issue"][..], HelpTopic::Set),
-        (&["logbrew", "help", "ignore", "issue"][..], HelpTopic::Set),
-        (&["logbrew", "help", "reopen", "issue"][..], HelpTopic::Set),
-    ];
+    for resource in [
+        "all", "logs", "log", "issues", "issue", "actions", "action", "events", "event",
+    ] {
+        for args in [
+            ["logbrew", "watch", resource, "--help"],
+            ["logbrew", "help", "watch", resource],
+            ["logbrew", "watch", "help", resource],
+        ] {
+            assert_help(&args, HelpTopic::Watch, false);
+        }
+    }
 
-    for (args, topic) in cases {
-        assert_help(args, topic, false);
+    for resource in [
+        "issue", "log", "action", "trace", "span", "release", "metric", "metrics",
+    ] {
+        for args in [
+            ["logbrew", "explain", resource, "--help"],
+            ["logbrew", "help", "explain", resource],
+            ["logbrew", "explain", "help", resource],
+        ] {
+            assert_help(&args, HelpTopic::Explain, false);
+        }
+    }
+
+    for args in [
+        &["logbrew", "set", "issue", "--help"][..],
+        &["logbrew", "help", "set", "issue"][..],
+        &["logbrew", "set", "help", "issue"][..],
+        &["logbrew", "help", "resolve", "issue"][..],
+        &["logbrew", "help", "close", "issue"][..],
+        &["logbrew", "help", "ignore", "issue"][..],
+        &["logbrew", "help", "reopen", "issue"][..],
+    ] {
+        assert_help(args, HelpTopic::Set, false);
     }
 
     for args in [
         ["logbrew", "tail", "logs", "--help"],
+        ["logbrew", "follow", "issues", "--help"],
         ["logbrew", "follow", "actions", "--help"],
         ["logbrew", "stream", "events", "--help"],
         ["logbrew", "help", "tail", "logs"],
+        ["logbrew", "help", "follow", "issues"],
         ["logbrew", "help", "follow", "actions"],
         ["logbrew", "help", "stream", "events"],
         ["logbrew", "tail", "help", "logs"],
+        ["logbrew", "follow", "help", "issues"],
         ["logbrew", "follow", "help", "actions"],
         ["logbrew", "stream", "help", "events"],
     ] {

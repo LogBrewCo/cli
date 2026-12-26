@@ -38,6 +38,19 @@ fn parses_command_shaped_help_after_detail_and_mutation_ids()
             HelpTopic::Explain,
             &[
                 &["explain", "issue", "issue_123", "--help"][..],
+                &[
+                    "explain",
+                    "action",
+                    "14141414-1414-4141-8141-141414141414",
+                    "--help",
+                ][..],
+                &[
+                    "explain",
+                    "span",
+                    "4bf92f3577b34da6a3ce929d0e0e4736",
+                    "00f067aa0ba902b7",
+                    "--help",
+                ][..],
                 &["explain", "trace", "trace_123", "--help"][..],
                 &["explain", "trace", "trace_123", "help"][..],
                 &["explain", "issue_123", "--help"][..],
@@ -301,6 +314,29 @@ fn parses_explicit_help_for_detail_read_aliases() -> Result<(), Box<dyn std::err
         ),
         (
             vec!["logbrew", "help", "explain", "trace", "trace_123", "--json"],
+            HelpTopic::Explain,
+        ),
+        (
+            vec![
+                "logbrew",
+                "help",
+                "explain",
+                "action",
+                "14141414-1414-4141-8141-141414141414",
+                "--json",
+            ],
+            HelpTopic::Explain,
+        ),
+        (
+            vec![
+                "logbrew",
+                "help",
+                "explain",
+                "span",
+                "4bf92f3577b34da6a3ce929d0e0e4736",
+                "00f067aa0ba902b7",
+                "--json",
+            ],
             HelpTopic::Explain,
         ),
         (

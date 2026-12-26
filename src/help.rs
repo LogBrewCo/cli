@@ -614,10 +614,10 @@ Usage:
 logbrew mcp install configures the hosted LogBrew MCP server (https://logbrew.co/mcp) in
 project config files without running SDK setup. Supported clients: Claude Code (.mcp.json),
 Cursor (.cursor/mcp.json), VS Code (.vscode/mcp.json), Codex (.codex/config.toml), and
-OpenCode (opencode.json). Without --client, it detects clients in the current or home
-directory. Existing servers and settings stay intact; symlinks and malformed files fail closed.
-Pass --dry-run to preview diffs without writing files, --yes to skip confirmation prompts,
-and --json for structured output.
+OpenCode (opencode.json). Accepted --client aliases: claude-code (claude) and vs-code (vscode).
+Without --client, it detects clients in the current or home directory. Existing servers and
+settings stay intact; symlinks and malformed files fail closed. Pass --dry-run to preview diffs
+without writing files, --yes to skip confirmation prompts, and --json for structured output.
 
 logbrew mcp serve runs a local stdio MCP server that reuses your stored logbrew login
 credentials or LOGBREW_TOKEN. Coding agents connect without a second browser sign-in.
@@ -863,9 +863,9 @@ Reads one grouped issue with status, release, environment, and occurrence counts
 const WATCH_HELP: &str = "\
 Usage:
   logbrew watch --json
-  logbrew watch logs [--json]
-  logbrew watch issues [--json]
-  logbrew watch actions [--json]
+  logbrew watch logs --json
+  logbrew watch issues --json
+  logbrew watch actions --json
   logbrew watch --severity error,critical --json
 
 Aliases: tail, follow, and stream use the same live watch flow.
