@@ -15,6 +15,16 @@ use super::{
 use crate::ids::{infer_explain_target, is_issue_id, is_pasted_detail_id, is_trace_id};
 use crate::{CliError, Command, HelpTopic, auth_namespace};
 
+/// Valid live watch subresource names and aliases for help routing.
+const WATCH_HELP_RESOURCES: &[&str] = &[
+    "all", "logs", "log", "issues", "issue", "actions", "action", "events", "event",
+];
+
+/// Valid explain subresource names and aliases for help routing.
+const EXPLAIN_HELP_RESOURCES: &[&str] = &[
+    "issue", "log", "action", "trace", "span", "release", "metric", "metrics",
+];
+
 /// Parses `help`.
 pub(super) fn parse_help(args: &[String]) -> Result<Command, CliError> {
     validate_help_flags(args)?;
@@ -136,15 +146,10 @@ pub(super) fn help_topic(head: &str, tail: &[String]) -> Result<HelpTopic, CliEr
         alias if is_watch_command_alias(alias) => subresource_help_topic(
             HelpTopic::Watch,
             positionals.as_slice(),
-            &["logs", "actions", "action", "events", "event"],
+            WATCH_HELP_RESOURCES,
             WATCH_RESOURCE_NEXT_STEP,
         ),
-        "explain" => subresource_help_topic(
-            HelpTopic::Explain,
-            positionals.as_slice(),
-            &["issue", "log", "trace", "release", "metric", "metrics"],
-            EXPLAIN_RESOURCE_NEXT_STEP,
-        ),
+        "explain" => explain_help_topic(positionals.as_slice()),
         "deploy" => {
             single_optional_positional_help_topic(positionals.as_slice(), HelpTopic::Deploy)
         }
@@ -479,10 +484,8 @@ const fn single_optional_positional_command_help_topic(
 /// Resolves help for explain commands that include an ID.
 fn explain_command_shaped_help_topic(positionals: &[&str]) -> Option<HelpTopic> {
     match positionals {
-        [
-            "issue" | "log" | "trace" | "release" | "metric" | "metrics",
-            _,
-        ] => Some(HelpTopic::Explain),
+        [resource, _] if EXPLAIN_HELP_RESOURCES.contains(resource) => Some(HelpTopic::Explain),
+        ["span", _, _] => Some(HelpTopic::Explain),
         [id] if infer_explain_target(id).is_some() => Some(HelpTopic::Explain),
         _ => None,
     }
@@ -577,7 +580,7 @@ fn explicit_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
         [topic, tail @ ..] if is_watch_command_alias(topic) => subresource_help_topic(
             HelpTopic::Watch,
             tail,
-            &["logs", "actions", "action", "events", "event"],
+            WATCH_HELP_RESOURCES,
             WATCH_RESOURCE_NEXT_STEP,
         ),
         ["explain", tail @ ..] => explain_help_topic(tail),
@@ -620,18 +623,15 @@ fn explicit_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
 /// Resolves explicit explain help, including copied IDs.
 fn explain_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
     match args {
-        []
-        | ["issue" | "log" | "trace" | "release" | "metric" | "metrics"]
-        | [
-            "issue" | "log" | "trace" | "release" | "metric" | "metrics",
-            _,
-        ] => Ok(HelpTopic::Explain),
-        [
-            "issue" | "log" | "trace" | "release" | "metric" | "metrics",
-            _,
-            extra,
-            ..,
-        ] => Err(unexpected_help_argument(extra)),
+        [] => Ok(HelpTopic::Explain),
+        [resource] | [resource, _] if EXPLAIN_HELP_RESOURCES.contains(resource) => {
+            Ok(HelpTopic::Explain)
+        }
+        ["span", _, _] => Ok(HelpTopic::Explain),
+        ["span", _, _, extra, ..] => Err(unexpected_help_argument(extra)),
+        [resource, _, extra, ..] if EXPLAIN_HELP_RESOURCES.contains(resource) => {
+            Err(unexpected_help_argument(extra))
+        }
         [id] if infer_explain_target(id).is_some() => Ok(HelpTopic::Explain),
         [id, extra, ..] if infer_explain_target(id).is_some() => {
             Err(unexpected_help_argument(extra))

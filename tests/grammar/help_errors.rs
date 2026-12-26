@@ -30,6 +30,18 @@ fn rejects_extra_arguments_in_every_help_form() -> TestResult {
             &["logbrew", "help", "explain", "trace", "trace_123", "extra"],
             "extra",
         ),
+        (
+            &[
+                "logbrew",
+                "help",
+                "explain",
+                "span",
+                "4bf92f3577b34da6a3ce929d0e0e4736",
+                "00f067aa0ba902b7",
+                "extra",
+            ],
+            "extra",
+        ),
         (&["logbrew", "help", "trace", "trace_123", "extra"], "extra"),
         (
             &["logbrew", "help", "trace", "trace_123", "explain", "extra"],

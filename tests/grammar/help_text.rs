@@ -97,6 +97,8 @@ fn mcp_help_and_root_help_list_every_command_form() -> Result<(), Box<dyn std::e
     assert!(mcp.contains(
         "logbrew mcp install [--client claude|cursor|vscode|codex|opencode]... [--dry-run] [--yes] [--json]"
     ));
+    assert!(mcp.contains("claude-code"));
+    assert!(mcp.contains("vs-code"));
     assert!(mcp.contains(
         "logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>]"
     ));
@@ -106,5 +108,110 @@ fn mcp_help_and_root_help_list_every_command_form() -> Result<(), Box<dyn std::e
     assert!(root.contains("\n  logbrew local [--port <port>] [--json] [--quiet]"));
     assert!(root.contains("\n  logbrew traces [--service <service_name>]"));
     assert!(root.contains("\n  logbrew read traces [--service <service_name>]"));
+    Ok(())
+}
+
+#[test]
+fn built_binary_nested_help_exits_zero_with_accurate_usage()
+-> Result<(), Box<dyn std::error::Error>> {
+    let cases: &[(&[&str], &[&str], &[&str])] = &[
+        (
+            &["explain", "issue", "--help"],
+            &["logbrew explain issue <issue_id>"],
+            &[],
+        ),
+        (
+            &["explain", "log", "--help"],
+            &["logbrew explain log <log_id> [--json]"],
+            &[],
+        ),
+        (
+            &["explain", "action", "--help"],
+            &["logbrew explain action <action_id> [--json]"],
+            &[],
+        ),
+        (
+            &["explain", "trace", "--help"],
+            &["logbrew explain trace <trace_id> [--json]"],
+            &[],
+        ),
+        (
+            &["explain", "span", "--help"],
+            &[
+                "logbrew explain span <trace_id> <span_id> --project <project_id> --environment <environment> --release <release> [--json]",
+            ],
+            &[],
+        ),
+        (
+            &["explain", "release", "--help"],
+            &["logbrew explain release <release> --project <project_id>"],
+            &[],
+        ),
+        (
+            &["explain", "metric", "--help"],
+            &["logbrew explain metric <name> --project <project_id>"],
+            &[],
+        ),
+        (
+            &["watch", "--help"],
+            &[
+                "logbrew watch --json",
+                "logbrew watch logs --json",
+                "logbrew watch issues --json",
+                "logbrew watch actions --json",
+            ],
+            &["[--json]"],
+        ),
+        (
+            &["watch", "logs", "--help"],
+            &["logbrew watch logs --json"],
+            &["[--json]"],
+        ),
+        (
+            &["watch", "issues", "--help"],
+            &["logbrew watch issues --json"],
+            &["[--json]"],
+        ),
+        (
+            &["watch", "actions", "--help"],
+            &["logbrew watch actions --json"],
+            &["[--json]"],
+        ),
+        (
+            &["mcp", "install", "--help"],
+            &[
+                "logbrew mcp install [--client claude|cursor|vscode|codex|opencode]... [--dry-run] [--yes] [--json]",
+                "claude-code",
+                "vs-code",
+            ],
+            &[],
+        ),
+    ];
+
+    for (args, expected, forbidden) in cases {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_logbrew"))
+            .env_clear()
+            .args(*args)
+            .output()?;
+        assert!(
+            output.status.success(),
+            "{args:?} exited {:?}, stderr: {}",
+            output.status.code(),
+            String::from_utf8_lossy(output.stderr.as_slice())
+        );
+        let stdout = String::from_utf8(output.stdout)?;
+        for snippet in *expected {
+            assert!(
+                stdout.contains(snippet),
+                "{args:?} missing {snippet:?} in:\n{stdout}"
+            );
+        }
+        for snippet in *forbidden {
+            assert!(
+                !stdout.contains(snippet),
+                "{args:?} unexpectedly contained {snippet:?} in:\n{stdout}"
+            );
+        }
+    }
     Ok(())
 }
