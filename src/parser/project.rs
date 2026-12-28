@@ -1,8 +1,8 @@
 //! Grammar for project commands and setup project creation.
 
 use super::{
-    flag_value, has_position_candidate, move_leading_json_to_tail, take_required_position,
-    unknown_flag,
+    confirmed_ids, flag_value, has_position_candidate, move_leading_json_to_tail,
+    take_required_position, unknown_flag,
 };
 use crate::ids::{is_non_nil_uuid, is_uuid};
 use crate::{
@@ -62,7 +62,7 @@ pub(super) fn parse_setup_create_project(args: &[String]) -> Result<Command, Cli
 }
 
 /// Parses backend-owned project commands.
-pub(super) fn parse_project(args: &[String]) -> Result<Command, CliError> {
+pub(super) fn parse_project(args: &[String], agent: bool) -> Result<Command, CliError> {
     match move_leading_json_to_tail(args).as_slice() {
         [] => Ok(Command::Projects { json: false }),
         [flag] if flag == "--json" => Ok(Command::Projects { json: true }),
@@ -74,7 +74,17 @@ pub(super) fn parse_project(args: &[String]) -> Result<Command, CliError> {
         [namespace, subcommand, tail @ ..]
             if matches!(namespace.as_str(), "key" | "keys") && subcommand == "revoke" =>
         {
-            parse_project_key_revoke(tail)
+            let ([project_id, key_id], json) = confirmed_ids(
+                tail,
+                agent,
+                "projects keys revoke",
+                CliError::InvalidProjectsCommand,
+            )?;
+            Ok(Command::ProjectKeyRevoke {
+                project_id,
+                key_id,
+                json,
+            })
         }
         [namespace, subcommand, tail @ ..]
             if matches!(namespace.as_str(), "key" | "keys") && subcommand == "list" =>
@@ -90,7 +100,15 @@ pub(super) fn parse_project(args: &[String]) -> Result<Command, CliError> {
             _ => Err(CliError::InvalidProjectsCommand),
         },
         [subcommand, tail @ ..] if subcommand == "create" => parse_project_create(tail),
-        [subcommand, tail @ ..] if subcommand == "archive" => parse_project_archive(tail),
+        [subcommand, tail @ ..] if subcommand == "archive" => {
+            let ([project_id], json) = confirmed_ids(
+                tail,
+                agent,
+                "projects archive",
+                CliError::InvalidProjectArchiveCommand,
+            )?;
+            Ok(Command::ProjectArchive { project_id, json })
+        }
         [subcommand, tail @ ..] if subcommand == "delete" => parse_project_deletion(tail),
         [subcommand, tail @ ..] if subcommand == "repositories" => parse_project_repositories(tail),
         [subcommand, tail @ ..] if subcommand == "setup" && has_position_candidate(tail) => {
@@ -240,29 +258,6 @@ fn parse_project_ingest_key_create(args: &[String]) -> Result<Command, CliError>
     })
 }
 
-/// Parses the closed, explicitly confirmed project key revocation grammar.
-fn parse_project_key_revoke(args: &[String]) -> Result<Command, CliError> {
-    let normalized = move_leading_json_to_tail(args);
-    let json_count = normalized.iter().filter(|value| *value == "--json").count();
-    let values = normalized
-        .iter()
-        .map(String::as_str)
-        .filter(|value| *value != "--json")
-        .collect::<Vec<_>>();
-    match values.as_slice() {
-        [project_id, key_id, "--yes"]
-            if json_count <= 1 && is_uuid(project_id) && is_uuid(key_id) =>
-        {
-            Ok(Command::ProjectKeyRevoke {
-                project_id: project_id.to_ascii_lowercase(),
-                key_id: key_id.to_ascii_lowercase(),
-                json: json_count == 1,
-            })
-        }
-        _ => Err(CliError::InvalidProjectsCommand),
-    }
-}
-
 /// Parses `keys list <project_id> [--json]`.
 fn parse_project_key_list(args: &[String]) -> Result<Command, CliError> {
     let normalized = move_leading_json_to_tail(args);
@@ -396,27 +391,6 @@ fn parse_project_filters(args: &[String]) -> Result<Command, CliError> {
         project_id: project_id.to_ascii_lowercase(),
         update: (update != ProjectFiltersUpdate::default()).then_some(update),
         json,
-    })
-}
-
-/// Parses the closed, explicitly confirmed project archival grammar.
-fn parse_project_archive(args: &[String]) -> Result<Command, CliError> {
-    let normalized = move_leading_json_to_tail(args);
-    let json_count = normalized.iter().filter(|value| *value == "--json").count();
-    let values = normalized
-        .iter()
-        .map(String::as_str)
-        .filter(|value| *value != "--json")
-        .collect::<Vec<_>>();
-    let [project_id, confirmation] = values.as_slice() else {
-        return Err(CliError::InvalidProjectArchiveCommand);
-    };
-    if confirmation != &"--yes" || json_count > 1 || !is_uuid(project_id) {
-        return Err(CliError::InvalidProjectArchiveCommand);
-    }
-    Ok(Command::ProjectArchive {
-        project_id: project_id.to_ascii_lowercase(),
-        json: json_count == 1,
     })
 }
 

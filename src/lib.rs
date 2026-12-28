@@ -49,6 +49,7 @@ mod mcp_install;
 mod mcp_serve;
 mod native_debug_artifacts;
 mod operations;
+mod output;
 mod parser;
 mod project_archive;
 mod project_create;
@@ -90,29 +91,32 @@ use version::execute_version;
 #[doc(hidden)]
 pub async fn run_process() -> std::process::ExitCode {
     let args = std::env::args().collect::<Vec<_>>();
-    let wants_json = args.iter().any(|arg| arg == "--json");
+    let mut stdout = std::io::stdout();
+    let terminal = std::io::IsTerminal::is_terminal(&stdout);
+    let output = output::ProcessOutput::resolve(terminal, |name| std::env::var(name).ok());
+    let wants_json = output.json || args.iter().any(|arg| arg == "--json");
     let native_debug_json = wants_json
         && args
             .get(1..)
             .and_then(|args| args.iter().find(|arg| arg.as_str() != "--json"))
             .is_some_and(|command| command == "debug-artifacts");
     let env = CliEnvironment::from_process();
-    let command = match parse_command_with_env(args, &env) {
+    let mut command = match parser::parse_invocation(&args, &env, output.agent) {
         Ok(command) => command,
         Err(error) => {
-            let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
             let _result = if native_debug_json {
                 write_cli_error(&error, true, &mut stdout)
             } else {
-                write_cli_error(&error, wants_json, &mut stderr)
+                write_cli_error(&error, wants_json, &mut std::io::stderr())
             };
             return std::process::ExitCode::from(2);
         }
     };
 
-    let mut stdout = std::io::stdout();
-    let interactive = std::io::IsTerminal::is_terminal(&std::io::stdin())
-        && std::io::IsTerminal::is_terminal(&stdout);
+    if output.json {
+        command.enable_json();
+    }
+    let interactive = terminal && std::io::IsTerminal::is_terminal(&std::io::stdin());
     let result = if let Command::Setup {
         yes: false,
         json: false,
@@ -150,7 +154,11 @@ pub async fn run_process() -> std::process::ExitCode {
         if matches!(command, Command::NativeDebugArtifacts { json: true, .. }) {
             let _result = write_native_debug_runtime_error(&error, &mut stdout);
         } else {
-            let _result = write_runtime_error(&error, command.wants_json(), &mut std::io::stderr());
+            let _result = write_runtime_error(
+                &error,
+                output.json || command.wants_json(),
+                &mut std::io::stderr(),
+            );
         }
         return std::process::ExitCode::from(1);
     }
@@ -1954,11 +1962,12 @@ impl Command {
             | Self::Watch { .. } => None,
         }
     }
+}
 
-    /// Returns whether command output should be JSON.
-    #[must_use]
-    pub const fn wants_json(&self) -> bool {
-        match self {
+// Borrow the same output flag for inspection and for applying process defaults.
+macro_rules! command_json {
+    ($command:expr) => {
+        match $command {
             Self::Help { json, .. }
             | Self::Login { json, .. }
             | Self::Logout { json }
@@ -2001,8 +2010,25 @@ impl Command {
             | Self::ProjectSetupSeen { json, .. }
             | Self::Support { json, .. }
             | Self::Setup { json, .. }
-            | Self::Local { json, .. } => *json,
-            Self::McpServe { .. } => false,
+            | Self::Local { json, .. } => Some(json),
+            Self::McpServe { .. } => None,
+        }
+    };
+}
+
+impl Command {
+    /// Returns whether command output should be JSON.
+    #[must_use]
+    pub const fn wants_json(&self) -> bool {
+        matches!(command_json!(self), Some(true))
+    }
+
+    fn enable_json(&mut self) {
+        if let Some(json) = command_json!(self) {
+            *json = true;
+        }
+        if let Self::Login { open_browser, .. } = self {
+            *open_browser = false;
         }
     }
 

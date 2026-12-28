@@ -211,6 +211,23 @@ CLI output never prints token material. `logbrew logout` attempts to revoke the 
 session and always removes local credentials; `LOGBREW_TOKEN` must be unset
 separately.
 
+### Choose text or JSON output
+
+Use `--json` before or after a command to get JSON results and errors.
+The flag takes precedence over `LOGBREW_OUTPUT=json` or `LOGBREW_OUTPUT=text`.
+The CLI ignores other values of `LOGBREW_OUTPUT`.
+
+Terminals and ordinary shell scripts default to text. When stdout is a pipe
+or file, the CLI defaults to JSON if a coding agent sets `CLAUDECODE`,
+`CODEX_CI`, `CURSOR_AGENT`, `GEMINI_CLI`, `OPENCODE`, or `OPENCODE_CLIENT`.
+Blank values, `0`, `false`, `no`, and `off` do not enable detection.
+
+In these agent sessions, `projects archive`, `projects keys revoke`,
+`mcp revoke`, and `mcp install` require `--yes` even if you choose text.
+Without it, the CLI exits with code 2. The JSON error is
+`confirmation_required`, and `next` shows the command to run after approval.
+Use `mcp install --dry-run` or `setup` without `--yes` to preview changes.
+
 ### Set up a project with one command
 
 Run this from your project directory:

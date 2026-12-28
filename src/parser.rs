@@ -78,7 +78,15 @@ where
         .into_iter()
         .map(|arg| arg.as_ref().to_owned())
         .collect::<Vec<_>>();
-    let command = parse_values(values.as_slice(), env)?;
+    parse_invocation(&values, env, false)
+}
+
+pub(super) fn parse_invocation(
+    values: &[String],
+    env: &CliEnvironment,
+    agent: bool,
+) -> Result<Command, CliError> {
+    let command = parse_values(values, env, agent)?;
     apply_default_project_to_read(command, env)
 }
 
@@ -123,7 +131,7 @@ fn apply_default_project_to_read(
 }
 
 /// Parses a collected argument slice.
-fn parse_values(values: &[String], env: &CliEnvironment) -> Result<Command, CliError> {
+fn parse_values(values: &[String], env: &CliEnvironment, agent: bool) -> Result<Command, CliError> {
     let args = values.get(1..).ok_or(CliError::UnknownCommand)?;
     let Some((head, tail)) = args.split_first() else {
         return Ok(Command::Help {
@@ -137,7 +145,7 @@ fn parse_values(values: &[String], env: &CliEnvironment) -> Result<Command, CliE
         return Ok(help_command(HelpTopic::Root, tail));
     }
     if head == "--json" {
-        return parse_global_json(values, tail, env);
+        return parse_global_json(values, tail, env, agent);
     }
     if is_version_flag(head) {
         return parse_version(tail);
@@ -174,8 +182,9 @@ fn parse_values(values: &[String], env: &CliEnvironment) -> Result<Command, CliE
         alias if auth_namespace::is_help_alias(alias) => parse_help_alias(HelpTopic::Auth, tail),
         "json" | "output" => parse_help_alias(HelpTopic::Json, tail),
         alias if is_examples_help_alias(alias) => parse_help_alias(HelpTopic::Examples, tail),
-        alias if is_project_help_alias(alias) => parse_project(tail),
-        "usage" | "local" | "mcp" | "billing" | "operations" => parse_service_command(head, tail),
+        alias if is_project_help_alias(alias) => parse_project(tail, agent),
+        "mcp" => parse_mcp(tail, agent),
+        "usage" | "local" | "billing" | "operations" => parse_service_command(head, tail),
         "support" => parse_support(tail),
         "investigate" => parse_investigate(tail),
         "debug-artifacts" => parse_native_debug_artifacts(tail, env),
@@ -238,6 +247,7 @@ fn parse_global_json(
     values: &[String],
     tail: &[String],
     env: &CliEnvironment,
+    agent: bool,
 ) -> Result<Command, CliError> {
     if global_json_tail_has_duplicate(tail) {
         return Err(CliError::DuplicateFlag {
@@ -258,7 +268,7 @@ fn parse_global_json(
     }
     normalized.extend(tail.iter().cloned());
     normalized.push(String::from("--json"));
-    parse_values(normalized.as_slice(), env)
+    parse_values(normalized.as_slice(), env, agent)
 }
 
 /// Returns whether a global JSON command also contains a JSON mode flag.
@@ -508,35 +518,57 @@ fn set_local_port(port: &mut Option<u16>, value: &str) -> Result<(), CliError> {
 const MCP_SERVE_PROJECT_LIMIT: usize = 50;
 
 /// Parses the closed MCP command grammar (`install`, `serve`, `grants`, and `revoke`).
-fn parse_mcp(args: &[String]) -> Result<Command, CliError> {
+fn parse_mcp(args: &[String], agent: bool) -> Result<Command, CliError> {
     if args.first().is_some_and(|arg| arg == "serve") {
         return parse_mcp_serve(&args[1..]);
     }
-    let normalized = move_leading_json_to_tail(args);
-    if normalized.first().is_some_and(|arg| arg == "install") {
-        return parse_mcp_install(&normalized[1..]);
-    }
-    let json_count = normalized.iter().filter(|value| *value == "--json").count();
-    let values = normalized
-        .iter()
-        .map(String::as_str)
-        .filter(|value| *value != "--json")
-        .collect::<Vec<_>>();
-    let json = json_count == 1;
-    match values.as_slice() {
-        ["grants"] if json_count <= 1 => Ok(Command::McpGrants { json }),
-        ["revoke", grant_id, "--yes"] if json_count <= 1 && is_uuid(grant_id) => {
-            Ok(Command::McpRevoke {
-                grant_id: grant_id.to_ascii_lowercase(),
-                json,
-            })
+    match move_leading_json_to_tail(args).as_slice() {
+        [action, tail @ ..] if action == "install" => parse_mcp_install(tail, agent),
+        [action] if action == "grants" => Ok(Command::McpGrants { json: false }),
+        [action, flag] if action == "grants" && flag == "--json" => {
+            Ok(Command::McpGrants { json: true })
+        }
+        [action, tail @ ..] if action == "revoke" => {
+            let ([grant_id], json) =
+                confirmed_ids(tail, agent, "mcp revoke", CliError::InvalidMcpCommand)?;
+            Ok(Command::McpRevoke { grant_id, json })
         }
         _ => Err(CliError::InvalidMcpCommand),
     }
 }
 
+fn confirmed_ids<const N: usize>(
+    args: &[String],
+    agent: bool,
+    command: &str,
+    invalid: CliError,
+) -> Result<([String; N], bool), CliError> {
+    let values = args
+        .iter()
+        .map(String::as_str)
+        .filter(|arg| *arg != "--json")
+        .collect::<Vec<_>>();
+    let json_count = args.len() - values.len();
+    let (ids, confirmed) = match values.as_slice() {
+        [ids @ .., "--yes"] => (ids, true),
+        ids => (ids, false),
+    };
+    let Ok(ids) = <[&str; N]>::try_from(ids) else {
+        return Err(invalid);
+    };
+    if json_count > 1 || !ids.iter().all(|id| is_uuid(id)) || (!confirmed && !agent) {
+        return Err(invalid);
+    }
+    if !confirmed {
+        return Err(CliError::ConfirmationRequired {
+            next: format!("run logbrew {command} {} --yes", ids.join(" ")),
+        });
+    }
+    Ok((ids.map(str::to_ascii_lowercase), json_count == 1))
+}
+
 /// Parses `logbrew mcp install [--client <name>]... [--dry-run] [--yes] [--json]`.
-fn parse_mcp_install(args: &[String]) -> Result<Command, CliError> {
+fn parse_mcp_install(args: &[String], agent: bool) -> Result<Command, CliError> {
     let mut clients = Vec::new();
     let mut dry_run = false;
     let mut yes = false;
@@ -573,6 +605,15 @@ fn parse_mcp_install(args: &[String]) -> Result<Command, CliError> {
         }
     }
 
+    if agent && !yes && !dry_run {
+        let mut next = String::from("run logbrew mcp install");
+        for client in clients {
+            next.push_str(" --client ");
+            next.push_str(client.id());
+        }
+        next.push_str(" --yes");
+        return Err(CliError::ConfirmationRequired { next });
+    }
     Ok(Command::McpInstall {
         options: crate::McpInstallOptions {
             clients,
@@ -693,7 +734,6 @@ fn parse_service_command(head: &str, args: &[String]) -> Result<Command, CliErro
     match head {
         "local" => parse_local(args),
         "usage" => parse_usage(args),
-        "mcp" => parse_mcp(args),
         "operations" => parse_operations(args),
         _ => parse_billing(args),
     }
