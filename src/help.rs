@@ -218,7 +218,9 @@ Examples: logbrew examples.
 Topic help: logbrew logs --help, logbrew help logs, logbrew help read logs, or logbrew help json.
 Default project: --project wins over LOGBREW_PROJECT_ID or LOGBREW_PROJECT, then .env.local or .env.
 JSON mode: logbrew --json status and logbrew status --json both work.
-Use --json for stable machine-readable output.";
+Use --json for stable machine-readable output.
+Coding agents get JSON when stdout is redirected. Terminals and ordinary scripts default to text.
+Set LOGBREW_OUTPUT=json or LOGBREW_OUTPUT=text to override the default. --json takes precedence.";
 
 /// Login command help text.
 const LOGIN_HELP: &str = "\
@@ -359,8 +361,13 @@ Usage:
   logbrew help json --json
 
 Use --json before or after commands for stable machine-readable output.
+The flag takes precedence over LOGBREW_OUTPUT=json or LOGBREW_OUTPUT=text. Other values are ignored.
+When stdout is redirected, the CLI defaults to JSON if a coding agent sets CLAUDECODE, CODEX_CI,
+CURSOR_AGENT, GEMINI_CLI, OPENCODE, or OPENCODE_CLIENT. Blank values, 0, false, no, and off
+do not enable detection. Terminals and ordinary scripts default to text.
 Stable JSON keeps server response shapes for reads and mutations.
-Errors include ok, error, message, and next.";
+Errors include ok, error, message, and next.
+If a coding agent gets confirmation_required, review the command in next before using --yes.";
 
 /// First-run examples and common workflows.
 const EXAMPLES_HELP: &str = "\
@@ -618,6 +625,7 @@ OpenCode (opencode.json). Accepted --client aliases: claude-code (claude) and vs
 Without --client, it detects clients in the current or home directory. Existing servers and
 settings stay intact; symlinks and malformed files fail closed. Pass --dry-run to preview diffs
 without writing files, --yes to skip confirmation prompts, and --json for structured output.
+With redirected stdout, coding agents must pass --yes to write files.
 
 logbrew mcp serve runs a local stdio MCP server that reuses your stored logbrew login
 credentials or LOGBREW_TOKEN. Coding agents connect without a second browser sign-in.

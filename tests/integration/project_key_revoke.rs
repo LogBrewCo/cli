@@ -3,8 +3,8 @@
 use crate::{Mock, MockServer, ResponseTemplate, TestResult, execute_command, rendered_json_error};
 use logbrew_cli::{Command, HttpMethod, RuntimeError, parse_command, write_runtime_error};
 
-const PROJECT: &str = "223e4567-e89b-12d3-a456-426614174000";
-const KEY: &str = "123e4567-e89b-12d3-a456-426614174000";
+pub(super) const PROJECT: &str = "223e4567-e89b-12d3-a456-426614174000";
+pub(super) const KEY: &str = "123e4567-e89b-12d3-a456-426614174000";
 const REVOKE: &str = "logbrew projects keys revoke 223e4567-e89b-12d3-a456-426614174000 \
                       123e4567-e89b-12d3-a456-426614174000 --yes";
 

@@ -1,6 +1,7 @@
 //! Complete public CLI integration contract.
 
 mod action_investigation;
+mod agent_output;
 mod analytics_compare;
 mod analytics_funnel;
 mod analytics_lifecycle;

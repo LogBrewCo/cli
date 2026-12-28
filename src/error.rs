@@ -149,6 +149,12 @@ pub enum CliError {
     /// Secure existing-project ingest-key creation syntax is malformed.
     #[error("invalid project ingest key create command")]
     InvalidProjectIngestKeyCreateCommand,
+    /// A non-interactive coding agent omitted a required confirmation.
+    #[error("confirmation required before making changes")]
+    ConfirmationRequired {
+        /// Retry command built from validated arguments.
+        next: String,
+    },
     /// Confirmed project archival syntax is malformed.
     #[error("invalid project archive command")]
     InvalidProjectArchiveCommand,
@@ -638,6 +644,7 @@ const fn cli_error_code(error: &CliError) -> &'static str {
         CliError::InvalidProjectIngestKeyCreateCommand => {
             "invalid_project_ingest_key_create_command"
         }
+        CliError::ConfirmationRequired { .. } => "confirmation_required",
         CliError::InvalidProjectArchiveCommand => "invalid_project_archive_command",
         CliError::InvalidMcpCommand => "invalid_mcp_command",
         CliError::InvalidLocalCommand => "invalid_local_command",
@@ -690,8 +697,9 @@ const CONFLICTING_DEFAULT_PROJECT_NEXT_STEP: &str =
     "set only one of LOGBREW_PROJECT_ID or LOGBREW_PROJECT, or pass --project <project_id>";
 
 /// Returns the next step for a parse error.
-const fn cli_error_next_step(error: &CliError) -> &'static str {
+fn cli_error_next_step(error: &CliError) -> &str {
     match error {
+        CliError::ConfirmationRequired { next } => next,
         CliError::InvalidLimit(_) => "use --limit with a positive whole number",
         CliError::InvalidMinDuration(_) => "use --min-duration-ms with a non-negative whole number",
         CliError::UnknownPagination
@@ -895,7 +903,7 @@ const fn fallback_api_next_step(status: u16) -> &'static str {
 }
 
 /// Returns a useful fallback next step for runtime errors when one is known.
-const fn fallback_runtime_error_next_step(error: &RuntimeError) -> &'static str {
+fn fallback_runtime_error_next_step(error: &RuntimeError) -> &str {
     match error {
         RuntimeError::Cli(error) => cli_error_next_step(error),
         RuntimeError::MissingToken => "run logbrew login",
