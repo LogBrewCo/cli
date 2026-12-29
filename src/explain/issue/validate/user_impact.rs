@@ -1,4 +1,4 @@
-//! Affected-user coverage validation for issue investigations.
+//! Affected-user and affected-subject coverage validation for issue investigations.
 
 use std::collections::BTreeSet;
 
@@ -6,9 +6,22 @@ use serde_json::{Map, Value};
 
 use crate::RuntimeError;
 use crate::explain::contract::{
-    optional_safe_u64, require_safe_u64, require_string, required_object,
+    optional_safe_u64, require_exact_fields, require_safe_u64, require_string, required_object,
 };
 use crate::explain::invalid_response;
+
+/// Exact field vocabulary for `impact.affected_subjects` in schema version 18.
+const AFFECTED_SUBJECTS_FIELDS: &[&str] = &[
+    "status",
+    "kinds",
+    "subject_occurrences",
+    "retained_occurrences",
+    "subject_coverage_basis_points",
+    "count_method",
+    "sampling",
+];
+/// Exact field vocabulary for one entry of `impact.affected_subjects.kinds`.
+const AFFECTED_SUBJECT_KIND_FIELDS: &[&str] = &["kind", "distinct_subjects", "occurrences"];
 
 /// Exact occurrence-level capture receipt used to validate affected-user semantics.
 #[derive(Clone, Copy)]
@@ -57,22 +70,149 @@ pub(super) fn validate_issue_user_impact(
 
     if status == "unavailable" {
         let expected = BTreeSet::from([String::from("user_impact_read_unavailable")]);
-        return if known.is_none()
+        if !(known.is_none()
             && method == "unavailable"
             && coverage.is_none()
             && legacy.is_none()
-            && limitations == expected
+            && limitations == expected)
+        {
+            return Err(invalid_response());
+        }
+        return validate_issue_affected_subjects(impact, occurrence_count, status, known, None);
+    }
+    let coverage = coverage.ok_or_else(invalid_response)?;
+    if coverage.retained != occurrence_count {
+        return Err(invalid_response());
+    }
+    validate_available_issue_user_impact(status, method, known, legacy, coverage, &limitations)?;
+    validate_issue_affected_subjects(impact, occurrence_count, status, known, Some(coverage))
+}
+
+/// Validates schema-version-18 per-kind affected-subject counts, coverage, and sampling.
+fn validate_issue_affected_subjects(
+    impact: &Map<String, Value>,
+    occurrence_count: u64,
+    user_impact_status: &str,
+    known_affected_users: Option<u64>,
+    user_coverage: Option<IssueUserImpactCoverage>,
+) -> Result<(), RuntimeError> {
+    let subjects = required_object(impact, "affected_subjects")?;
+    require_exact_fields(subjects, AFFECTED_SUBJECTS_FIELDS)?;
+    let status = require_string(subjects, "status")?;
+    if !matches!(status, "captured" | "not_captured" | "unavailable") {
+        return Err(invalid_response());
+    }
+    if require_string(subjects, "sampling")? != "unsampled" {
+        return Err(invalid_response());
+    }
+    let method = require_string(subjects, "count_method")?;
+    if !matches!(method, "approximate_distinct" | "unavailable") {
+        return Err(invalid_response());
+    }
+    let kinds = subjects
+        .get("kinds")
+        .and_then(Value::as_array)
+        .ok_or_else(invalid_response)?;
+    if kinds.len() > 3 {
+        return Err(invalid_response());
+    }
+    let subject_occurrences = optional_safe_u64(subjects, "subject_occurrences")?;
+    let retained_occurrences = optional_safe_u64(subjects, "retained_occurrences")?;
+    let coverage_bps = optional_safe_u64(subjects, "subject_coverage_basis_points")?;
+
+    if status == "unavailable" {
+        return if user_impact_status == "unavailable"
+            && kinds.is_empty()
+            && subject_occurrences.is_none()
+            && retained_occurrences.is_none()
+            && coverage_bps.is_none()
+            && method == "unavailable"
         {
             Ok(())
         } else {
             Err(invalid_response())
         };
     }
-    let coverage = coverage.ok_or_else(invalid_response)?;
-    if coverage.retained != occurrence_count {
+
+    let user_coverage = user_coverage.ok_or_else(invalid_response)?;
+    if user_impact_status == "unavailable" || retained_occurrences != Some(occurrence_count) {
         return Err(invalid_response());
     }
-    validate_available_issue_user_impact(status, method, known, legacy, coverage, &limitations)
+    let (total_occurrences, user_entry, anonymous_occurrences, session_occurrences) =
+        validate_affected_subject_kinds(kinds)?;
+    if total_occurrences > occurrence_count
+        || subject_occurrences != Some(total_occurrences)
+        || coverage_bps != Some(exact_basis_points(total_occurrences, occurrence_count))
+    {
+        return Err(invalid_response());
+    }
+    let status_matches = match status {
+        "captured" => {
+            !kinds.is_empty() && total_occurrences > 0 && method == "approximate_distinct"
+        }
+        "not_captured" => kinds.is_empty() && total_occurrences == 0 && method == "unavailable",
+        _ => false,
+    };
+    let user_matches = match user_entry {
+        Some((distinct, occurrences)) => {
+            occurrences == user_coverage.identified && known_affected_users == Some(distinct)
+        }
+        None => user_coverage.identified == 0 && known_affected_users.is_none(),
+    };
+    if !status_matches
+        || !user_matches
+        || anonymous_occurrences > user_coverage.anonymous
+        || session_occurrences > user_coverage.missing
+    {
+        return Err(invalid_response());
+    }
+    Ok(())
+}
+
+/// Validates ordered, unique affected-subject kind entries and totals their occurrences.
+fn validate_affected_subject_kinds(
+    kinds: &[Value],
+) -> Result<(u64, Option<(u64, u64)>, u64, u64), RuntimeError> {
+    let mut prev_rank: Option<u8> = None;
+    let mut total_occurrences: u64 = 0;
+    let mut user_entry: Option<(u64, u64)> = None;
+    let mut anonymous_occurrences: u64 = 0;
+    let mut session_occurrences: u64 = 0;
+    for item in kinds {
+        let entry = item.as_object().ok_or_else(invalid_response)?;
+        require_exact_fields(entry, AFFECTED_SUBJECT_KIND_FIELDS)?;
+        let kind = require_string(entry, "kind")?;
+        let rank = match kind {
+            "user" => 0,
+            "anonymous" => 1,
+            "session" => 2,
+            _ => return Err(invalid_response()),
+        };
+        if prev_rank.is_some_and(|prev| rank <= prev) {
+            return Err(invalid_response());
+        }
+        prev_rank = Some(rank);
+        let distinct = require_safe_u64(entry, "distinct_subjects")?;
+        let occurrences = require_safe_u64(entry, "occurrences")?;
+        if distinct == 0 || occurrences == 0 || distinct > occurrences {
+            return Err(invalid_response());
+        }
+        total_occurrences = total_occurrences
+            .checked_add(occurrences)
+            .ok_or_else(invalid_response)?;
+        match kind {
+            "user" => user_entry = Some((distinct, occurrences)),
+            "anonymous" => anonymous_occurrences = occurrences,
+            "session" => session_occurrences = occurrences,
+            _ => return Err(invalid_response()),
+        }
+    }
+    Ok((
+        total_occurrences,
+        user_entry,
+        anonymous_occurrences,
+        session_occurrences,
+    ))
 }
 
 /// Validates exact coverage arithmetic and basis-point receipts.

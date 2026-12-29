@@ -3,10 +3,10 @@
 use serde_json::Value;
 
 use crate::explain::text::{
-    append_actions, append_evidence, append_labeled_basis_points, append_labeled_bool,
-    append_labeled_integer, append_labeled_text, append_named_integer, append_named_pair,
-    append_named_text, append_related_collections, append_runtime_context, append_string_array,
-    field_text, integer_text,
+    append_actions, append_evidence, append_labeled_approximate_integer,
+    append_labeled_basis_points, append_labeled_bool, append_labeled_integer, append_labeled_text,
+    append_named_integer, append_named_pair, append_named_text, append_related_collections,
+    append_runtime_context, append_string_array, field_text, integer_text,
 };
 use crate::explain::trace::append_trace_receipt;
 use crate::explain::{issue_exception_chain, issue_lifecycle, issue_occurrence_analysis};
@@ -375,6 +375,7 @@ fn append_issue_impact(output: &mut String, impact: Option<&Value>) {
     append_labeled_text(output, "last", impact, "last_seen_at", 64);
     output.push('\n');
     append_issue_user_impact(output, impact.get("user_impact"));
+    append_issue_affected_subjects(output, impact.get("affected_subjects"));
     if let Some(reported) = impact.get("reported").filter(|value| !value.is_null()) {
         output.push_str("Reported impact (unverified):");
         append_labeled_text(output, "segment", reported, "affected_user_segment", 120);
@@ -433,6 +434,43 @@ fn append_issue_user_impact(output: &mut String, user_impact: Option<&Value>) {
         user_impact.get("limitations"),
         6,
     );
+}
+
+/// Appends per-kind affected-subject counts, coverage, and sampling state.
+fn append_issue_affected_subjects(output: &mut String, affected_subjects: Option<&Value>) {
+    let Some(subjects) = affected_subjects.filter(|value| !value.is_null()) else {
+        return;
+    };
+    output.push_str("Affected subjects:");
+    append_labeled_text(output, "status", subjects, "status", 32);
+    append_labeled_integer(
+        output,
+        "subject_occurrences",
+        subjects,
+        "subject_occurrences",
+    );
+    append_labeled_integer(output, "retained", subjects, "retained_occurrences");
+    append_labeled_basis_points(
+        output,
+        "coverage",
+        subjects,
+        "subject_coverage_basis_points",
+    );
+    append_labeled_text(output, "method", subjects, "count_method", 32);
+    append_labeled_text(output, "sampling", subjects, "sampling", 32);
+    output.push('\n');
+    for entry in subjects
+        .get("kinds")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        output.push_str("Affected subject:");
+        append_labeled_text(output, "kind", entry, "kind", 32);
+        append_labeled_approximate_integer(output, "distinct", entry, "distinct_subjects");
+        append_labeled_integer(output, "occurrences", entry, "occurrences");
+        output.push('\n');
+    }
 }
 
 /// Appends issue-linked trace, log, action, metric, and release evidence.

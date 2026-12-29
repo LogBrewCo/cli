@@ -1259,6 +1259,22 @@ fn parses_common_normalized_read_paths() {
             &["logbrew", "issues", "--status", "Closed", "--json"][..],
             "/api/telemetry/issues?status=resolved&response_version=7",
         ),
+        (
+            &["logbrew", "read", "issues", "--severity", "error", "--json"][..],
+            "/api/telemetry/issues?severity=error&response_version=7",
+        ),
+        (
+            &["logbrew", "issues", "--severity", "critical", "--json"][..],
+            "/api/telemetry/issues?severity=critical&response_version=7",
+        ),
+        (
+            &["logbrew", "issues", "--severity", "WARNING", "--json"][..],
+            "/api/telemetry/issues?severity=warning&response_version=7",
+        ),
+        (
+            &["logbrew", "issues", "--level", "error", "--json"][..],
+            "/api/telemetry/issues?severity=error&response_version=7",
+        ),
     ] {
         assert_path(args, path);
     }
@@ -1273,6 +1289,10 @@ fn parses_common_normalized_read_paths() {
         assert_path(
             &["logbrew", "logs", "--severity", alias, "--json"],
             format!("/api/logs?severity={canonical}").as_str(),
+        );
+        assert_path(
+            &["logbrew", "issues", "--severity", alias, "--json"],
+            format!("/api/telemetry/issues?severity={canonical}&response_version=7").as_str(),
         );
     }
 }

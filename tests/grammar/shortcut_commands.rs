@@ -984,7 +984,7 @@ fn parses_pasted_explain_ids_without_resource_word() -> TestResult {
     );
     assert_eq!(
         issue.http_path().ok_or("inferred issue has endpoint")?,
-        "/api/telemetry/issues/issue_123/investigation?response_version=17&selection=recommended"
+        "/api/telemetry/issues/issue_123/investigation?response_version=18&selection=recommended"
     );
 
     let uuid_issue = parse_command([

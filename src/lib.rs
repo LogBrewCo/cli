@@ -820,9 +820,8 @@ impl ReadTarget {
                     | Self::Metrics
                     | Self::Traces
             ),
-            "--trace" | "--trace-id" | "--level" | "--severity" | "--search" => {
-                matches!(self, Self::Logs)
-            }
+            "--trace" | "--trace-id" | "--search" => matches!(self, Self::Logs),
+            "--level" | "--severity" => matches!(self, Self::Logs | Self::Issues),
             "--project" | "--project-id" | "--release" | "--environment" | "--env" => {
                 !matches!(self, Self::Issue(_))
             }
@@ -857,7 +856,7 @@ pub struct ReadOptions {
     pub session: Option<String>,
     /// Optional trace ID filter.
     pub trace: Option<String>,
-    /// Optional log severity filter.
+    /// Optional log or issue severity filter.
     pub level: Option<String>,
     /// Optional log message substring search.
     pub search: Option<String>,

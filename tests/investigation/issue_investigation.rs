@@ -172,7 +172,7 @@ fn parses_only_the_explicit_issue_investigation_grammar() -> TestResult {
         exact.http_path().as_deref(),
         Some(
             "/api/telemetry/issues/11111111-1111-4111-8111-111111111111/investigation?\
-             response_version=17&occurrence_id=22222222-2222-4222-8222-222222222222"
+             response_version=18&occurrence_id=22222222-2222-4222-8222-222222222222"
         )
     );
     assert!(exact.wants_json());
@@ -188,7 +188,7 @@ fn parses_only_the_explicit_issue_investigation_grammar() -> TestResult {
         latest.http_path().as_deref(),
         Some(
             "/api/telemetry/issues/11111111-1111-4111-8111-111111111111/investigation?\
-             response_version=17&selection=latest"
+             response_version=18&selection=latest"
         )
     );
     Ok(())
@@ -378,13 +378,50 @@ async_test!(captured_native_frame_count_accepts_a_receipted_safe_projection -> R
 });
 
 async_test!(coverage_and_source_locator_states_preserve_exact_json -> Result<(), Box<dyn std::error::Error>>, {
-    for (bundle, impact, locator) in [
-        (complete_user_impact_bundle()?, "complete", "available"),
-        (unavailable_user_impact_bundle()?, "unavailable", "not_found"),
+    for (bundle, impact, locator, snippets) in [
+        (
+            complete_user_impact_bundle()?,
+            "complete",
+            "available",
+            &[
+                "Affected subjects: status=captured subject_occurrences=3 retained=3 \
+                 coverage=100.00% method=approximate_distinct sampling=unsampled",
+                "Affected subject: kind=user distinct=~2 occurrences=3",
+            ][..],
+        ),
+        (
+            multi_kind_affected_subjects_bundle(),
+            "partial",
+            "available",
+            &[
+                "Affected subjects: status=captured subject_occurrences=3 retained=3 \
+                 coverage=100.00% method=approximate_distinct sampling=unsampled",
+                "Affected subject: kind=user distinct=~1 occurrences=1",
+                "Affected subject: kind=anonymous distinct=~1 occurrences=1",
+                "Affected subject: kind=session distinct=~1 occurrences=1",
+            ][..],
+        ),
+        (
+            not_captured_affected_subjects_bundle(),
+            "not_captured",
+            "available",
+            &[
+                "Affected subjects: status=not_captured subject_occurrences=0 retained=3 \
+                 coverage=0.00% method=unavailable sampling=unsampled",
+            ][..],
+        ),
+        (
+            unavailable_user_impact_bundle()?,
+            "unavailable",
+            "not_found",
+            &[
+                "Affected subjects: status=unavailable method=unavailable sampling=unsampled",
+            ][..],
+        ),
     ] {
         assert_eq!(bundle["impact"]["user_impact"]["status"], impact);
         assert_eq!(bundle["source_locator"]["status"], locator);
-        drop(assert_bundle_outputs(bundle, &[]).await?);
+        drop(assert_bundle_outputs(bundle, snippets).await?);
     }
     Ok(())
 });
@@ -489,6 +526,9 @@ async_test!(human_output_surfaces_failure_fix_timeline_correlations_and_limits -
         "User-impact coverage: retained=3 indexed=3 identified=2 anonymous=0 missing=0 \
          privacy_filtered=1 historical_unindexed=0 index=100.00% identified_share=66.66%",
         "User-impact limitations: approximate_distinct_count, privacy_filtered_subject_context",
+        "Affected subjects: status=captured subject_occurrences=2 retained=3 coverage=66.66% \
+         method=approximate_distinct sampling=unsampled",
+        "Affected subject: kind=user distinct=~2 occurrences=2",
         "Reported impact (unverified): segment=paying failed_action=checkout.submit",
         "Preceding deployment: status=available id=deploy-123 result=succeeded \
          started=2026-08-04T07:50:00Z finished=2026-08-04T07:52:00Z \
@@ -786,7 +826,7 @@ fn mount_bundle(
         "GET",
         format!("/api/telemetry/issues/{ISSUE_ID}/investigation"),
     )
-    .and(query_param("response_version", "17"))
+    .and(query_param("response_version", "18"))
     .and(query_param(selector.0, selector.1))
     .and(header("authorization", "Bearer test-token"))
     .respond_with(ResponseTemplate::new(200).set_body_json(bundle))
@@ -904,7 +944,7 @@ fn rich_investigation_bundle() -> serde_json::Value {
         "0.1.4",
     );
     serde_json::json!({
-        "schema_version": 17,
+        "schema_version": 18,
         "subject": {
             "kind": "issue",
             "id": ISSUE_ID,
@@ -1174,6 +1214,17 @@ fn captured_impact() -> serde_json::Value {
                 "approximate_distinct_count",
                 "privacy_filtered_subject_context"
             ]
+        },
+        "affected_subjects": {
+            "status": "captured",
+            "kinds": [
+                {"kind": "user", "distinct_subjects": 2, "occurrences": 2}
+            ],
+            "subject_occurrences": 2,
+            "retained_occurrences": 3,
+            "subject_coverage_basis_points": 6666,
+            "count_method": "approximate_distinct",
+            "sampling": "unsampled"
         },
         "reported": {
             "affected_user_segment": "paying",
@@ -1757,6 +1808,9 @@ fn issue_with_51_occurrences() -> TestResult<serde_json::Value> {
     ] {
         users[field] = serde_json::json!(value);
     }
+    let subjects = &mut bundle["impact"]["affected_subjects"];
+    subjects["retained_occurrences"] = serde_json::json!(51);
+    subjects["subject_coverage_basis_points"] = serde_json::json!(392);
     bundle["occurrence_selection"]["recommendation"]["candidate_count"] = serde_json::json!(50);
     bundle["occurrence_selection"]["recommendation"]["candidate_window_truncated"] =
         serde_json::json!(true);
@@ -2311,6 +2365,30 @@ fn invalid_user_impact_bundles() -> TestResult<Vec<serde_json::Value>> {
             "/impact/user_impact/coverage/identified_user_coverage_basis_points",
             serde_json::Value::Null,
         ),
+        ("/impact/affected_subjects", serde_json::Value::Null),
+        (
+            "/impact/affected_subjects/subject_coverage_basis_points",
+            serde_json::json!(6667),
+        ),
+        (
+            "/impact/affected_subjects/kinds/0/distinct_subjects",
+            serde_json::json!(3),
+        ),
+        (
+            "/impact/affected_subjects/kinds",
+            serde_json::json!([
+                {"kind": "anonymous", "distinct_subjects": 1, "occurrences": 1},
+                {"kind": "user", "distinct_subjects": 2, "occurrences": 2}
+            ]),
+        ),
+        (
+            "/impact/affected_subjects/sampling",
+            serde_json::json!("sampled"),
+        ),
+        (
+            "/impact/affected_subjects/status",
+            serde_json::json!("unavailable"),
+        ),
     ])
 }
 
@@ -2323,6 +2401,12 @@ fn complete_user_impact_bundle() -> TestResult<serde_json::Value> {
     impact["coverage"]["privacy_filtered_subject_occurrences"] = serde_json::json!(0);
     impact["coverage"]["identified_user_coverage_basis_points"] = serde_json::json!(10000);
     impact["limitations"] = serde_json::json!(["approximate_distinct_count"]);
+    let subjects = &mut bundle["impact"]["affected_subjects"];
+    subjects["kinds"] = serde_json::json!([
+        {"kind": "user", "distinct_subjects": 2, "occurrences": 3}
+    ]);
+    subjects["subject_occurrences"] = serde_json::json!(3);
+    subjects["subject_coverage_basis_points"] = serde_json::json!(10000);
     bundle["source_locator"]["revision"] = serde_json::json!("setup-snapshot-123");
     bundle["source_locator"]["revision_source"] = serde_json::json!("setup_snapshot");
     bundle["source_locator"]["repository_relative_file"] = serde_json::Value::Null;
@@ -2337,6 +2421,59 @@ fn complete_user_impact_bundle() -> TestResult<serde_json::Value> {
     Ok(bundle)
 }
 
+fn multi_kind_affected_subjects_bundle() -> serde_json::Value {
+    let mut bundle = rich_investigation_bundle();
+    let impact = &mut bundle["impact"]["user_impact"];
+    impact["known_affected_users"] = serde_json::json!(1);
+    impact["coverage"]["identified_user_occurrences"] = serde_json::json!(1);
+    impact["coverage"]["anonymous_subject_occurrences"] = serde_json::json!(1);
+    impact["coverage"]["missing_subject_occurrences"] = serde_json::json!(1);
+    impact["coverage"]["privacy_filtered_subject_occurrences"] = serde_json::json!(0);
+    impact["coverage"]["identified_user_coverage_basis_points"] = serde_json::json!(3333);
+    impact["limitations"] = serde_json::json!([
+        "approximate_distinct_count",
+        "anonymous_subjects_excluded",
+        "missing_subject_context"
+    ]);
+    bundle["impact"]["affected_subjects"] = serde_json::json!({
+        "status": "captured",
+        "kinds": [
+            {"kind": "user", "distinct_subjects": 1, "occurrences": 1},
+            {"kind": "anonymous", "distinct_subjects": 1, "occurrences": 1},
+            {"kind": "session", "distinct_subjects": 1, "occurrences": 1}
+        ],
+        "subject_occurrences": 3,
+        "retained_occurrences": 3,
+        "subject_coverage_basis_points": 10000,
+        "count_method": "approximate_distinct",
+        "sampling": "unsampled"
+    });
+    bundle
+}
+
+fn not_captured_affected_subjects_bundle() -> serde_json::Value {
+    let mut bundle = rich_investigation_bundle();
+    let impact = &mut bundle["impact"]["user_impact"];
+    impact["status"] = serde_json::json!("not_captured");
+    impact["known_affected_users"] = serde_json::Value::Null;
+    impact["count_method"] = serde_json::json!("unavailable");
+    impact["coverage"]["identified_user_occurrences"] = serde_json::json!(0);
+    impact["coverage"]["missing_subject_occurrences"] = serde_json::json!(3);
+    impact["coverage"]["privacy_filtered_subject_occurrences"] = serde_json::json!(0);
+    impact["coverage"]["identified_user_coverage_basis_points"] = serde_json::json!(0);
+    impact["limitations"] = serde_json::json!(["missing_subject_context"]);
+    bundle["impact"]["affected_subjects"] = serde_json::json!({
+        "status": "not_captured",
+        "kinds": [],
+        "subject_occurrences": 0,
+        "retained_occurrences": 3,
+        "subject_coverage_basis_points": 0,
+        "count_method": "unavailable",
+        "sampling": "unsampled"
+    });
+    bundle
+}
+
 fn unavailable_user_impact_bundle() -> TestResult<serde_json::Value> {
     let mut bundle = rich_investigation_bundle();
     bundle["impact"]["user_impact"] = serde_json::json!({
@@ -2345,6 +2482,15 @@ fn unavailable_user_impact_bundle() -> TestResult<serde_json::Value> {
         "count_method": "unavailable",
         "coverage": null,
         "limitations": ["user_impact_read_unavailable"]
+    });
+    bundle["impact"]["affected_subjects"] = serde_json::json!({
+        "status": "unavailable",
+        "kinds": [],
+        "subject_occurrences": null,
+        "retained_occurrences": null,
+        "subject_coverage_basis_points": null,
+        "count_method": "unavailable",
+        "sampling": "unsampled"
     });
     bundle["source_locator"] = serde_json::json!({
         "status": "not_found",

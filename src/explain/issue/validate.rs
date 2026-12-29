@@ -38,7 +38,7 @@ const ISSUE_OCCURRENCE_CANDIDATE_LIMIT: u64 = 50;
 /// Maximum structured frames projected into one issue occurrence summary.
 const ISSUE_OCCURRENCE_FRAME_LIMIT: u64 = 32;
 
-/// Exact top-level vocabulary for the schema-version-17 issue response.
+/// Exact top-level vocabulary for the schema-version-18 issue response.
 const ISSUE_RESPONSE_FIELDS: &[&str] = &[
     "schema_version",
     "subject",
@@ -103,7 +103,7 @@ pub(in crate::explain) fn validate_issue_response(
     expected_occurrence: &IssueOccurrenceSelection,
 ) -> Result<(), RuntimeError> {
     let response = exact_response_object(value, ISSUE_RESPONSE_FIELDS)?;
-    validate_schema_version_value(response, 17)?;
+    validate_schema_version_value(response, 18)?;
     let subject = required_object(response, "subject")?;
     require_string_equals(subject, "kind", "issue")?;
     require_string_equals(subject, "id", expected_id)?;

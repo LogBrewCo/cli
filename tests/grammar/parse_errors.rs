@@ -137,6 +137,25 @@ fn rejects_common_json_parse_errors_with_exact_recovery() -> TestResult {
             "unknown log level: urgent",
             "use one of info, warning, error, critical",
         ),
+        (
+            &[
+                "logbrew",
+                "read",
+                "issues",
+                "--severity",
+                "urgent",
+                "--json",
+            ][..],
+            "unknown_log_level",
+            "unknown log level: urgent",
+            "use one of info, warning, error, critical",
+        ),
+        (
+            &["logbrew", "issues", "--level", "panic", "--json"][..],
+            "unknown_log_level",
+            "unknown log level: panic",
+            "use one of info, warning, error, critical",
+        ),
     ] {
         assert_json_error(args, code, message, next)?;
     }
@@ -741,13 +760,8 @@ fn rejects_list_filters_that_target_cannot_apply() -> TestResult {
             "run logbrew read actions --help",
         ),
         (
-            &["logbrew", "issues", "--level", "panic", "--json"][..],
-            "unsupported flag for read issues: --severity",
-            "run logbrew read issues --help",
-        ),
-        (
-            &["logbrew", "issues", "--severity", "error", "--json"][..],
-            "unsupported flag for read issues: --severity",
+            &["logbrew", "issues", "--search", "checkout", "--json"][..],
+            "unsupported flag for read issues: --search",
             "run logbrew read issues --help",
         ),
         (
