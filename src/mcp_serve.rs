@@ -1,6 +1,7 @@
 //! Local stdio MCP server reusing stored `logbrew` CLI credentials.
 
 mod catalog;
+mod prompts;
 
 use crate::auth::{
     AuthCredential, parse_read_key_scope, send_authenticated_with_refresh,
@@ -322,6 +323,8 @@ impl Server {
         Some(match method {
             "initialize" => handle_initialize(id, params),
             "ping" => handle_ping(id, params),
+            "prompts/list" => handle_prompts_list(id, params),
+            "prompts/get" => handle_prompts_get(id, params),
             "tools/list" => self.handle_tools_list(id, params),
             "tools/call" => self.handle_tools_call(id, params).await,
             _ => rpc_err(id, ERR_METHOD_NOT_FOUND, "unknown method"),
@@ -691,7 +694,7 @@ fn handle_initialize(id: &Value, params: Option<&Value>) -> Value {
         id,
         &json!({
             "protocolVersion": negotiated,
-            "capabilities": { "tools": {} },
+            "capabilities": { "prompts": { "listChanged": false }, "tools": {} },
             "serverInfo": { "name": "logbrew-cli", "title": "LogBrew", "version": env!("CARGO_PKG_VERSION") },
             "instructions": SERVER_INSTRUCTIONS
         }),
@@ -706,6 +709,38 @@ fn handle_ping(id: &Value, params: Option<&Value>) -> Value {
         return rpc_err(id, ERR_INVALID_PARAMS, "invalid method parameters");
     }
     rpc_ok(id, &json!({}))
+}
+
+/// Handles `prompts/list`, rejecting any unsupported pagination cursor.
+fn handle_prompts_list(id: &Value, params: Option<&Value>) -> Value {
+    if let Some(params) = params {
+        let Some(obj) = params.as_object() else {
+            return rpc_err(id, ERR_INVALID_PARAMS, "invalid method parameters");
+        };
+        if obj.contains_key("cursor") {
+            return rpc_err(id, ERR_INVALID_PARAMS, "invalid prompt cursor");
+        }
+    }
+    rpc_ok(id, &json!({ "prompts": prompts::list() }))
+}
+
+/// Handles `prompts/get` for the static read-only `LogBrew` prompt set.
+fn handle_prompts_get(id: &Value, params: Option<&Value>) -> Value {
+    let Some(obj) = params.and_then(Value::as_object) else {
+        return rpc_err(id, ERR_INVALID_PARAMS, "invalid method parameters");
+    };
+    let Some(name) = obj.get("name").and_then(Value::as_str) else {
+        return rpc_err(id, ERR_INVALID_PARAMS, "invalid method parameters");
+    };
+    let arguments = match obj.get("arguments") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(map)) => Some(map),
+        Some(_) => return rpc_err(id, ERR_INVALID_PARAMS, "invalid method parameters"),
+    };
+    match prompts::get(name, arguments) {
+        Ok(result) => rpc_ok(id, &result),
+        Err(msg) => rpc_err(id, ERR_INVALID_PARAMS, msg),
+    }
 }
 
 /// Returns whether a JSON-RPC `id` is a string or an exact integer.
