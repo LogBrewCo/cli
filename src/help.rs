@@ -652,9 +652,12 @@ Usage:
 Starts a local development collector on 127.0.0.1 with no account, login, or network.
 Default port is 4318. Pass --port 0 to let the operating system pick a free port.
 
-Point any LogBrew SDK or OTLP/HTTP JSON exporter at the local collector:
-  export LOGBREW_ENDPOINT=http://127.0.0.1:4318
-  export LOGBREW_KEY=local-dev
+LogBrew server SDKs (set the SDK endpoint option to http://127.0.0.1:4318/v1/events):
+  export LOGBREW_SERVER_API_KEY=local-dev
+
+OpenTelemetry OTLP/HTTP JSON exporters:
+  export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
+  export OTEL_EXPORTER_OTLP_PROTOCOL=http/json
 
 Accepted POST routes:
   /v1/events      LogBrew SDK event batches or single events
