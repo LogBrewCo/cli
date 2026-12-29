@@ -8,8 +8,28 @@ use std::path::{Path, PathBuf};
 
 const HOSTED_URL: &str = "https://logbrew.co/mcp";
 const ALL_CLIENTS: &[&str] = &[
-    "--client", "claude", "--client", "cursor", "--client", "vscode", "--client", "codex",
-    "--client", "opencode",
+    "--client",
+    "claude",
+    "--client",
+    "cursor",
+    "--client",
+    "vscode",
+    "--client",
+    "codex",
+    "--client",
+    "opencode",
+    "--client",
+    "gemini-cli",
+    "--client",
+    "antigravity",
+    "--client",
+    "windsurf",
+    "--client",
+    "cline",
+    "--client",
+    "kiro",
+    "--client",
+    "zed",
 ];
 
 fn install_env(cwd: &Path, home: &Path) -> CliEnvironment {
@@ -65,12 +85,21 @@ fn install_grammar_parses_clients_flags_and_fails_closed() -> TestResult {
         "install",
         "--client",
         "claude-code",
-        "--client=cursor",
+        "--client=grok",
         "--client",
-        "vs-code",
+        "github-copilot",
         "--client=codex",
         "--client",
         "OpenCode",
+        "--client=gemini",
+        "--client",
+        "antigravity",
+        "--client=Windsurf",
+        "--client",
+        "cline",
+        "--client=kiro",
+        "--client",
+        "zed",
         "--dry-run",
         "--yes",
     ])?;
@@ -86,6 +115,33 @@ fn install_grammar_parses_clients_flags_and_fails_closed() -> TestResult {
         }
     );
     assert!(configured.wants_json());
+
+    let secondary_aliases = parse_command([
+        "logbrew",
+        "mcp",
+        "install",
+        "--client",
+        "grok-build",
+        "--client",
+        "vs-code",
+        "--client",
+        "gemini-cli",
+    ])?;
+    assert_eq!(
+        secondary_aliases,
+        Command::McpInstall {
+            options: McpInstallOptions {
+                clients: vec![
+                    McpInstallClient::Cursor,
+                    McpInstallClient::VsCode,
+                    McpInstallClient::GeminiCli,
+                ],
+                dry_run: false,
+                yes: false,
+            },
+            json: false,
+        }
+    );
 
     let leading_json = parse_command(["logbrew", "mcp", "--json", "install", "--client", "codex"])?;
     assert_eq!(
@@ -104,6 +160,10 @@ fn install_grammar_parses_clients_flags_and_fails_closed() -> TestResult {
         "logbrew mcp install --client",
         "logbrew mcp install --client hostile-secret",
         "logbrew mcp install --client claude --client claude-code",
+        "logbrew mcp install --client cursor --client grok",
+        "logbrew mcp install --client grok --client grok-build",
+        "logbrew mcp install --client vscode --client github-copilot",
+        "logbrew mcp install --client gemini --client gemini-cli",
         "logbrew mcp install --dry-run --dry-run",
         "logbrew mcp install --yes --yes",
         "logbrew mcp install --json --json",
@@ -135,10 +195,16 @@ async_test!(install_dry_run_previews_all_clients_without_writing_files -> TestRe
             {"id": "vscode", "name": "VS Code", "config": ".vscode/mcp.json", "action": "create"},
             {"id": "codex", "name": "Codex", "config": ".codex/config.toml", "action": "create"},
             {"id": "opencode", "name": "OpenCode", "config": "opencode.json", "action": "create"},
+            {"id": "gemini-cli", "name": "Gemini CLI", "config": ".gemini/settings.json", "action": "create"},
+            {"id": "antigravity", "name": "Antigravity", "config": "~/.gemini/config/mcp_config.json", "action": "create"},
+            {"id": "windsurf", "name": "Windsurf", "config": "~/.codeium/windsurf/mcp_config.json", "action": "create"},
+            {"id": "cline", "name": "Cline", "config": "~/.cline/data/settings/cline_mcp_settings.json", "action": "create"},
+            {"id": "kiro", "name": "Kiro", "config": "~/.kiro/settings/mcp.json", "action": "create"},
+            {"id": "zed", "name": "Zed", "config": "~/.config/zed/settings.json", "action": "create"},
         ])
     );
     let files = body["files"].as_array().ok_or("files must be an array")?;
-    assert_eq!(files.len(), 5);
+    assert_eq!(files.len(), 11);
     assert!(files.iter().all(|file| {
         file["action"] == "create"
             && file["diff"]
@@ -152,20 +218,69 @@ async_test!(install_dry_run_previews_all_clients_without_writing_files -> TestRe
     assert!(human.contains("- Claude Code: .mcp.json (would create)"));
     assert!(human.contains("- Codex: .codex/config.toml (would create)"));
     assert!(human.contains("- OpenCode: opencode.json (would create)"));
+    assert!(human.contains("- Gemini CLI: .gemini/settings.json (would create)"));
+    assert!(human.contains("- Antigravity: ~/.gemini/config/mcp_config.json (would create)"));
+    assert!(human.contains("- Windsurf: ~/.codeium/windsurf/mcp_config.json (would create)"));
+    assert!(human.contains("- Cline: ~/.cline/data/settings/cline_mcp_settings.json (would create)"));
+    assert!(human.contains("- Kiro: ~/.kiro/settings/mcp.json (would create)"));
+    assert!(human.contains("- Zed: ~/.config/zed/settings.json (would create)"));
     assert!(human.contains("+url = \"https://logbrew.co/mcp\""));
 
+    let alias_dry_run: serde_json::Value = serde_json::from_str(
+        &run_install(
+            &[
+                "logbrew",
+                "mcp",
+                "install",
+                "--client",
+                "grok-build",
+                "--client",
+                "github-copilot",
+                "--dry-run",
+                "--json",
+            ],
+            &project,
+            &home,
+        )
+        .await?,
+    )?;
+    assert_eq!(
+        alias_dry_run["clients"],
+        serde_json::json!([
+            {"id": "cursor", "name": "Cursor", "config": ".cursor/mcp.json", "action": "create"},
+            {"id": "vscode", "name": "VS Code", "config": ".vscode/mcp.json", "action": "create"},
+        ])
+    );
+
     let built_binary = std::process::Command::new(env!("CARGO_BIN_EXE_logbrew"))
-        .args(["mcp", "install", "--client", "codex", "--dry-run", "--json"])
+        .args(["mcp", "install", "--client", "zed", "--dry-run", "--json"])
         .current_dir(&project)
         .env("HOME", &home)
         .output()?;
     assert!(built_binary.status.success());
     let binary_json: serde_json::Value = serde_json::from_slice(&built_binary.stdout)?;
     assert_eq!(binary_json["dry_run"], true);
-    assert_eq!(binary_json["clients"][0]["id"], "codex");
+    assert_eq!(binary_json["clients"][0]["id"], "zed");
+    assert_eq!(
+        binary_json["clients"][0]["config"],
+        "~/.config/zed/settings.json"
+    );
 
-    for rel in [".mcp.json", ".cursor", ".vscode", ".codex", "opencode.json"] {
+    for rel in [
+        ".mcp.json",
+        ".cursor",
+        ".vscode",
+        ".codex",
+        "opencode.json",
+        ".gemini",
+    ] {
         assert!(!project.join(rel).exists(), "dry-run must not create {rel}");
+    }
+    for rel in [".gemini", ".codeium", ".cline", ".kiro", ".config"] {
+        assert!(
+            !home.join(rel).exists(),
+            "dry-run must not create home/{rel}"
+        );
     }
     Ok(())
 });
@@ -202,6 +317,30 @@ async_test!(install_creates_merges_and_is_idempotent_for_every_client -> TestRes
         read_json(fresh.join("opencode.json"))?,
         serde_json::json!({"mcp": {"logbrew": {"type": "remote", "url": HOSTED_URL}}})
     );
+    assert_eq!(
+        read_json(fresh.join(".gemini/settings.json"))?,
+        serde_json::json!({"mcpServers": {"logbrew": {"httpUrl": HOSTED_URL}}})
+    );
+    assert_eq!(
+        read_json(home.join(".gemini/config/mcp_config.json"))?,
+        serde_json::json!({"mcpServers": {"logbrew": {"serverUrl": HOSTED_URL}}})
+    );
+    assert_eq!(
+        read_json(home.join(".codeium/windsurf/mcp_config.json"))?,
+        serde_json::json!({"mcpServers": {"logbrew": {"serverUrl": HOSTED_URL}}})
+    );
+    assert_eq!(
+        read_json(home.join(".cline/data/settings/cline_mcp_settings.json"))?,
+        serde_json::json!({"mcpServers": {"logbrew": {"type": "streamableHttp", "url": HOSTED_URL, "disabled": false}}})
+    );
+    assert_eq!(
+        read_json(home.join(".kiro/settings/mcp.json"))?,
+        serde_json::json!({"mcpServers": {"logbrew": {"url": HOSTED_URL}}})
+    );
+    assert_eq!(
+        read_json(home.join(".config/zed/settings.json"))?,
+        serde_json::json!({"context_servers": {"logbrew": {"url": HOSTED_URL}}})
+    );
 
     let rerun: serde_json::Value =
         serde_json::from_str(&run_install(&all_clients_cmd(&["--json"]), &fresh, &home).await?)?;
@@ -211,26 +350,60 @@ async_test!(install_creates_merges_and_is_idempotent_for_every_client -> TestRes
     let (merge, merge_home) = temp_pair("merge")?;
     let codex_before =
         "# User comment\nmodel = \"o3\"\n\n[mcp_servers.other]\nurl = \"https://other.example/mcp\"\n";
-    for (rel, content) in [
+    for (root, rel, content) in [
         (
+            &merge,
             ".mcp.json",
             "{\n  \"mcpServers\": {\n    \"other\": { \"command\": \"other-mcp\" }\n  }\n}\n",
         ),
         (
+            &merge,
             ".cursor/mcp.json",
             "{\n  \"mcpServers\": {\n    \"existing\": { \"url\": \"https://other.example/mcp\" }\n  }\n}\n",
         ),
         (
+            &merge,
             ".vscode/mcp.json",
             "{\n  \"inputs\": [],\n  \"servers\": {\n    \"local\": { \"type\": \"stdio\", \"command\": \"srv\" }\n  }\n}\n",
         ),
-        (".codex/config.toml", codex_before),
+        (&merge, ".codex/config.toml", codex_before),
         (
+            &merge,
             "opencode.json",
             "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"theme\": \"dark\"\n}\n",
         ),
+        (
+            &merge,
+            ".gemini/settings.json",
+            "{\n  \"contextFileName\": \"AGENTS.md\",\n  \"mcpServers\": {\n    \"other\": { \"httpUrl\": \"https://other.example/mcp\" }\n  }\n}\n",
+        ),
+        (
+            &merge_home,
+            ".gemini/config/mcp_config.json",
+            "{\n  \"mcpServers\": {\n    \"other\": { \"serverUrl\": \"https://other.example/mcp\" }\n  }\n}\n",
+        ),
+        (
+            &merge_home,
+            ".codeium/windsurf/mcp_config.json",
+            "{\n  \"mcpServers\": {\n    \"other\": { \"serverUrl\": \"https://other.example/mcp\" }\n  }\n}\n",
+        ),
+        (
+            &merge_home,
+            ".cline/data/settings/cline_mcp_settings.json",
+            "{\n  \"mcpServers\": {\n    \"other\": { \"type\": \"streamableHttp\", \"url\": \"https://other.example/mcp\", \"disabled\": false }\n  }\n}\n",
+        ),
+        (
+            &merge_home,
+            ".kiro/settings/mcp.json",
+            "{\n  \"mcpServers\": {\n    \"other\": { \"url\": \"https://other.example/mcp\" }\n  }\n}\n",
+        ),
+        (
+            &merge_home,
+            ".config/zed/settings.json",
+            "{\n  \"theme\": \"One Dark\",\n  \"context_servers\": {\n    \"other\": { \"url\": \"https://other.example/mcp\" }\n  }\n}\n",
+        ),
     ] {
-        let target = merge.join(rel);
+        let target = root.join(rel);
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -268,6 +441,64 @@ async_test!(install_creates_merges_and_is_idempotent_for_every_client -> TestRes
         opencode["mcp"]["logbrew"],
         serde_json::json!({"type": "remote", "url": HOSTED_URL})
     );
+    let gemini = read_json(merge.join(".gemini/settings.json"))?;
+    assert_eq!(gemini["contextFileName"], "AGENTS.md");
+    assert_eq!(gemini["mcpServers"]["other"]["httpUrl"], "https://other.example/mcp");
+    assert_eq!(gemini["mcpServers"]["logbrew"], serde_json::json!({"httpUrl": HOSTED_URL}));
+    let antigravity = read_json(merge_home.join(".gemini/config/mcp_config.json"))?;
+    assert_eq!(antigravity["mcpServers"]["other"]["serverUrl"], "https://other.example/mcp");
+    assert_eq!(antigravity["mcpServers"]["logbrew"], serde_json::json!({"serverUrl": HOSTED_URL}));
+    let windsurf = read_json(merge_home.join(".codeium/windsurf/mcp_config.json"))?;
+    assert_eq!(windsurf["mcpServers"]["other"]["serverUrl"], "https://other.example/mcp");
+    assert_eq!(windsurf["mcpServers"]["logbrew"], serde_json::json!({"serverUrl": HOSTED_URL}));
+    let cline = read_json(merge_home.join(".cline/data/settings/cline_mcp_settings.json"))?;
+    assert_eq!(cline["mcpServers"]["other"]["url"], "https://other.example/mcp");
+    assert_eq!(
+        cline["mcpServers"]["logbrew"],
+        serde_json::json!({"type": "streamableHttp", "url": HOSTED_URL, "disabled": false})
+    );
+    let kiro = read_json(merge_home.join(".kiro/settings/mcp.json"))?;
+    assert_eq!(kiro["mcpServers"]["other"]["url"], "https://other.example/mcp");
+    assert_eq!(kiro["mcpServers"]["logbrew"], serde_json::json!({"url": HOSTED_URL}));
+    let zed = read_json(merge_home.join(".config/zed/settings.json"))?;
+    assert_eq!(zed["theme"], "One Dark");
+    assert_eq!(zed["context_servers"]["other"]["url"], "https://other.example/mcp");
+    assert_eq!(zed["context_servers"]["logbrew"], serde_json::json!({"url": HOSTED_URL}));
+
+    let (alias_dir, alias_home) = temp_pair("aliases")?;
+    let alias_body: serde_json::Value = serde_json::from_str(
+        &run_install(
+            &[
+                "logbrew",
+                "mcp",
+                "install",
+                "--client",
+                "grok",
+                "--client",
+                "github-copilot",
+                "--client",
+                "gemini",
+                "--yes",
+                "--json",
+            ],
+            &alias_dir,
+            &alias_home,
+        )
+        .await?,
+    )?;
+    assert_eq!(alias_body["status"], "installed");
+    assert_eq!(
+        read_json(alias_dir.join(".cursor/mcp.json"))?,
+        serde_json::json!({"mcpServers": {"logbrew": {"url": HOSTED_URL}}})
+    );
+    assert_eq!(
+        read_json(alias_dir.join(".vscode/mcp.json"))?,
+        serde_json::json!({"servers": {"logbrew": {"type": "http", "url": HOSTED_URL}}})
+    );
+    assert_eq!(
+        read_json(alias_dir.join(".gemini/settings.json"))?,
+        serde_json::json!({"mcpServers": {"logbrew": {"httpUrl": HOSTED_URL}}})
+    );
     Ok(())
 });
 
@@ -282,6 +513,8 @@ async_test!(install_auto_detects_clients_and_reports_no_clients -> TestResult, {
 
     std::fs::create_dir_all(project.join(".codex"))?;
     std::fs::create_dir_all(home.join(".config/opencode"))?;
+    std::fs::create_dir_all(home.join(".gemini/config"))?;
+    std::fs::create_dir_all(home.join(".config/zed"))?;
     let detected: serde_json::Value = serde_json::from_str(
         &run_install(
             &["logbrew", "mcp", "install", "--yes", "--json"],
@@ -296,11 +529,19 @@ async_test!(install_auto_detects_clients_and_reports_no_clients -> TestResult, {
         serde_json::json!([
             {"id": "codex", "name": "Codex", "config": ".codex/config.toml", "action": "create"},
             {"id": "opencode", "name": "OpenCode", "config": "opencode.json", "action": "create"},
+            {"id": "antigravity", "name": "Antigravity", "config": "~/.gemini/config/mcp_config.json", "action": "create"},
+            {"id": "zed", "name": "Zed", "config": "~/.config/zed/settings.json", "action": "create"},
         ])
     );
     assert!(project.join(".codex/config.toml").is_file());
     assert!(project.join("opencode.json").is_file());
+    assert!(home.join(".gemini/config/mcp_config.json").is_file());
+    assert!(home.join(".config/zed/settings.json").is_file());
     assert!(!project.join(".mcp.json").exists());
+    assert!(
+        !project.join(".gemini/settings.json").exists(),
+        "Antigravity ~/.gemini/config must not trigger Gemini CLI detection"
+    );
     Ok(())
 });
 
@@ -384,6 +625,47 @@ async_test!(install_fails_closed_on_malformed_configs_and_symlinks -> TestResult
             }
         ));
         assert!(!linked.join(".mcp.json").exists() && !elsewhere.join("mcp.json").exists());
+
+        let (home_linked, home_link_root) = temp_pair("home-symlink")?;
+        let outside = home_link_root.join("outside");
+        std::fs::create_dir_all(&outside)?;
+        std::fs::create_dir_all(home_link_root.join(".config"))?;
+        std::os::unix::fs::symlink(&outside, home_link_root.join(".config/zed"))?;
+        let cmd = parse_command([
+            "logbrew", "mcp", "install", "--client", "claude", "--client", "zed", "--yes",
+        ])?;
+        let mut out = Vec::new();
+        let err = execute_command(&cmd, &install_env(&home_linked, &home_link_root), &mut out)
+            .await
+            .err()
+            .ok_or("symlinked home config directory must fail closed")?;
+        assert!(matches!(
+            err,
+            RuntimeError::Unavailable {
+                message: "mcp install does not write through symlinks or unreadable files",
+                ..
+            }
+        ));
+        assert!(!home_linked.join(".mcp.json").exists() && !outside.join("settings.json").exists());
     }
+
+    let (no_home_project, _) = temp_pair("missing-home")?;
+    let no_home_env = CliEnvironment {
+        home: None,
+        ..install_env(&no_home_project, &no_home_project)
+    };
+    let cmd = parse_command(["logbrew", "mcp", "install", "--client", "zed", "--yes"])?;
+    let mut out = Vec::new();
+    let err = execute_command(&cmd, &no_home_env, &mut out)
+        .await
+        .err()
+        .ok_or("home-scoped client without HOME must fail closed")?;
+    assert!(matches!(
+        err,
+        RuntimeError::Unavailable {
+            message: "home directory is unavailable",
+            ..
+        }
+    ));
     Ok(())
 });

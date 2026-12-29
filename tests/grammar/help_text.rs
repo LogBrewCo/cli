@@ -95,10 +95,18 @@ fn mcp_help_and_root_help_list_every_command_form() -> Result<(), Box<dyn std::e
     }
     let mcp = help::help_text(HelpTopic::Mcp);
     assert!(mcp.contains(
-        "logbrew mcp install [--client claude|cursor|vscode|codex|opencode]... [--dry-run] [--yes] [--json]"
+        "logbrew mcp install [--client claude|cursor|vscode|codex|opencode|gemini-cli|antigravity|windsurf|cline|kiro|zed]... [--dry-run] [--yes] [--json]"
     ));
-    assert!(mcp.contains("claude-code"));
-    assert!(mcp.contains("vs-code"));
+    for alias in [
+        "claude-code",
+        "grok",
+        "grok-build",
+        "vs-code",
+        "github-copilot",
+        "gemini",
+    ] {
+        assert!(mcp.contains(alias), "MCP help missing alias {alias}");
+    }
     assert!(mcp.contains(
         "logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>]"
     ));
@@ -180,9 +188,17 @@ fn built_binary_nested_help_exits_zero_with_accurate_usage()
         (
             &["mcp", "install", "--help"],
             &[
-                "logbrew mcp install [--client claude|cursor|vscode|codex|opencode]... [--dry-run] [--yes] [--json]",
+                "logbrew mcp install [--client claude|cursor|vscode|codex|opencode|gemini-cli|antigravity|windsurf|cline|kiro|zed]... [--dry-run] [--yes] [--json]",
                 "claude-code",
+                "grok-build",
                 "vs-code",
+                "github-copilot",
+                "gemini-cli",
+                "~/.gemini/config/mcp_config.json",
+                "~/.codeium/windsurf/mcp_config.json",
+                "~/.cline/data/settings/cline_mcp_settings.json",
+                "~/.kiro/settings/mcp.json",
+                "~/.config/zed/settings.json",
             ],
             &[],
         ),
