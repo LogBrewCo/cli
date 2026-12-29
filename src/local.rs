@@ -253,7 +253,11 @@ fn write_banner<W: std::io::Write>(
             "{}",
             json!({
                 "type": "ready", "address": format!("127.0.0.1:{port}"), "endpoint": endpoint,
-                "events_endpoint": events, "env": {"LOGBREW_ENDPOINT": endpoint, "LOGBREW_KEY": LOCAL_DEV_KEY},
+                "events_endpoint": events, "env": {
+                    "LOGBREW_SERVER_API_KEY": LOCAL_DEV_KEY,
+                    "OTEL_EXPORTER_OTLP_ENDPOINT": endpoint,
+                    "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
+                },
             })
         )?;
     } else {
@@ -261,10 +265,11 @@ fn write_banner<W: std::io::Write>(
             out,
             "LogBrew local collector listening on {endpoint}\n\
              No account or login required. Loopback only (127.0.0.1).\n\
-             Point any LogBrew SDK at it:\n\
-             \x20 export LOGBREW_ENDPOINT={endpoint}\n\
-             \x20 export LOGBREW_KEY={LOCAL_DEV_KEY}\n\
-             SDK batch endpoint: {events}\n\
+             LogBrew server SDKs (set the SDK endpoint option to {events}):\n\
+             \x20 export LOGBREW_SERVER_API_KEY={LOCAL_DEV_KEY}\n\
+             OpenTelemetry OTLP/HTTP JSON exporters:\n\
+             \x20 export OTEL_EXPORTER_OTLP_ENDPOINT={endpoint}\n\
+             \x20 export OTEL_EXPORTER_OTLP_PROTOCOL=http/json\n\
              Routes: POST /v1/events, /v1/errors, /v1/logs, /v1/traces, /v1/metrics, /v1/telemetry\n\
              Waiting for signals (press Ctrl-C to stop)..."
         )?;

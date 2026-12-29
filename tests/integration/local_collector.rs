@@ -64,9 +64,13 @@ fn local_grammar_parses_flags_and_fails_closed() -> TestResult {
     }
     let local_help = help::help_text(HelpTopic::Local);
     assert!(
-        local_help.contains("LOGBREW_ENDPOINT=http://127.0.0.1:4318")
-            && local_help.contains("LOGBREW_KEY=local-dev"),
-        "local help env vars"
+        local_help.contains("export LOGBREW_SERVER_API_KEY=local-dev")
+            && local_help.contains("http://127.0.0.1:4318/v1/events")
+            && local_help.contains("export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318")
+            && local_help.contains("export OTEL_EXPORTER_OTLP_PROTOCOL=http/json")
+            && !local_help.contains("LOGBREW_KEY")
+            && !local_help.contains("LOGBREW_ENDPOINT"),
+        "local help env vars: {local_help}"
     );
     for invalid in [
         "logbrew local --port",
@@ -103,8 +107,28 @@ async_test!(local_collector_json_ingests_signals_enforces_bounds_and_exits_clean
     let address = ready["address"].as_str().ok_or("missing ready address")?.to_owned();
     assert!(address.starts_with("127.0.0.1:"), "must bind strictly to 127.0.0.1: {address}");
     let endpoint = ready["endpoint"].as_str().ok_or("missing ready endpoint")?.to_owned();
-    assert_eq!(ready["env"]["LOGBREW_ENDPOINT"], endpoint, "ready env endpoint");
-    assert_eq!(ready["env"]["LOGBREW_KEY"], "local-dev", "ready env key");
+    assert_eq!(
+        ready["events_endpoint"],
+        format!("{endpoint}/v1/events"),
+        "ready events_endpoint"
+    );
+    assert_eq!(
+        ready["env"]["LOGBREW_SERVER_API_KEY"], "local-dev",
+        "ready env server api key"
+    );
+    assert_eq!(
+        ready["env"]["OTEL_EXPORTER_OTLP_ENDPOINT"], endpoint,
+        "ready env otlp endpoint"
+    );
+    assert_eq!(
+        ready["env"]["OTEL_EXPORTER_OTLP_PROTOCOL"], "http/json",
+        "ready env otlp protocol"
+    );
+    assert!(
+        ready["env"].get("LOGBREW_KEY").is_none()
+            && ready["env"].get("LOGBREW_ENDPOINT").is_none(),
+        "ready env must not emit stale LOGBREW_KEY or LOGBREW_ENDPOINT"
+    );
 
     let client = loopback_client()?;
     let header_secret = concat!("lbw_ingest_", "header_secret_should_never_echo");
@@ -130,18 +154,25 @@ async_test!(local_collector_human_banner_shows_env_vars_and_renders_signals -> T
     let mut reader = BufReader::new(child.stdout.take().ok_or("missing child stdout")?);
 
     let mut banner = String::new();
-    for _ in 0..8 {
+    for _ in 0..9 {
         let mut line = String::new();
         assert!(reader.read_line(&mut line)? > 0, "unexpected EOF reading startup banner");
         banner.push_str(line.as_str());
     }
     let endpoint = banner
         .lines()
-        .find_map(|line| line.trim().strip_prefix("export LOGBREW_ENDPOINT="))
-        .ok_or("startup banner missing export LOGBREW_ENDPOINT=")?
+        .find_map(|line| line.trim().strip_prefix("export OTEL_EXPORTER_OTLP_ENDPOINT="))
+        .ok_or("startup banner missing export OTEL_EXPORTER_OTLP_ENDPOINT=")?
         .to_owned();
     assert!(endpoint.starts_with("http://127.0.0.1:"), "banner must bind to 127.0.0.1: {endpoint}");
-    assert!(banner.contains("export LOGBREW_KEY=local-dev"), "banner missing LOGBREW_KEY");
+    assert!(
+        banner.contains(&format!("{endpoint}/v1/events"))
+            && banner.contains("export LOGBREW_SERVER_API_KEY=local-dev")
+            && banner.contains("export OTEL_EXPORTER_OTLP_PROTOCOL=http/json")
+            && !banner.contains("LOGBREW_KEY")
+            && !banner.contains("LOGBREW_ENDPOINT"),
+        "banner missing expected env guidance or contains stale vars: {banner}"
+    );
 
     let client = loopback_client()?;
     let resp = client

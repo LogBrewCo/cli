@@ -478,13 +478,19 @@ network access:
 logbrew local
 ```
 
-The collector binds strictly to loopback (`127.0.0.1:4318` by default) and
-prints the environment variables to point any LogBrew SDK or OTLP/HTTP JSON
-exporter at it:
+The collector binds strictly to loopback (`127.0.0.1:4318` by default). For
+LogBrew server SDKs, export a placeholder server key and pass
+`http://127.0.0.1:4318/v1/events` as the SDK `endpoint` option:
 
 ```bash
-export LOGBREW_ENDPOINT=http://127.0.0.1:4318
-export LOGBREW_KEY=local-dev
+export LOGBREW_SERVER_API_KEY=local-dev
+```
+
+For OpenTelemetry OTLP/HTTP JSON exporters, export:
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/json
 ```
 
 It accepts `POST` requests on `/v1/events`, `/v1/errors`, `/v1/logs`,
