@@ -82,7 +82,7 @@ Usage:
   logbrew projects delete <project_id> --confirm <project_id> [--json]
   logbrew usage [--json]
   logbrew local [--port <port>] [--json] [--quiet]
-  logbrew mcp install [--client claude|cursor|vscode|codex|opencode]... [--dry-run] [--yes] [--json]
+  logbrew mcp install [--client claude|cursor|vscode|codex|opencode|gemini-cli|antigravity|windsurf|cline|kiro|zed]... [--dry-run] [--yes] [--json]
   logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>]
   logbrew mcp grants [--json]
   logbrew mcp revoke <grant_id> --yes [--json]
@@ -265,7 +265,7 @@ event back. It changes only files in the project directory. Run it again at any 
 is already set up. --json lists every step and file change.
 --mcp adds the hosted MCP server to the project config of detected agent clients: Claude Code \
 (.mcp.json), Cursor (.cursor/mcp.json), VS Code (.vscode/mcp.json), Codex (.codex/config.toml), \
-and OpenCode (opencode.json). In a terminal, setup asks first.
+OpenCode (opencode.json), and Gemini CLI (.gemini/settings.json). In a terminal, setup asks first.
 --sample-data loads a removable sample trace, logs, actions, and issue into a project that has no \
 events yet, so the dashboard has data to explore. Sample data is never billed.
 Without --yes and outside a terminal, setup detects supported project manifests and prints a \
@@ -613,15 +613,21 @@ Next: run logbrew operations list to rank every operation.";
 /// MCP server and client grant help text.
 const MCP_HELP: &str = "\
 Usage:
-  logbrew mcp install [--client claude|cursor|vscode|codex|opencode]... [--dry-run] [--yes] [--json]
+  logbrew mcp install [--client claude|cursor|vscode|codex|opencode|gemini-cli|antigravity|windsurf|cline|kiro|zed]... [--dry-run] [--yes] [--json]
   logbrew mcp serve [--project <project_id>]... [--allow-write] [--url <api_url>]
   logbrew mcp grants [--json]
   logbrew mcp revoke <grant_id> --yes [--json]
 
 logbrew mcp install configures the hosted LogBrew MCP server (https://logbrew.co/mcp) in
-project config files without running SDK setup. Supported clients: Claude Code (.mcp.json),
-Cursor (.cursor/mcp.json), VS Code (.vscode/mcp.json), Codex (.codex/config.toml), and
-OpenCode (opencode.json). Accepted --client aliases: claude-code (claude) and vs-code (vscode).
+supported AI client config files without running SDK setup.
+Project configs: Claude Code (.mcp.json), Cursor / Grok Build (.cursor/mcp.json), VS Code /
+GitHub Copilot (.vscode/mcp.json), Codex (.codex/config.toml), OpenCode (opencode.json), and
+Gemini CLI (.gemini/settings.json).
+User configs: Antigravity (~/.gemini/config/mcp_config.json), Windsurf
+(~/.codeium/windsurf/mcp_config.json), Cline (~/.cline/data/settings/cline_mcp_settings.json),
+Kiro (~/.kiro/settings/mcp.json), and Zed (~/.config/zed/settings.json).
+Accepted --client aliases: claude-code (claude), grok and grok-build (cursor), vs-code and
+github-copilot (vscode), and gemini (gemini-cli).
 Without --client, it detects clients in the current or home directory. Existing servers and
 settings stay intact; symlinks and malformed files fail closed. Pass --dry-run to preview diffs
 without writing files, --yes to skip confirmation prompts, and --json for structured output.

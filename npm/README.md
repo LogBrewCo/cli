@@ -119,6 +119,14 @@ logbrew issues open --json
 logbrew status --json
 ```
 
+When stdout is a pipe or file, coding agents that set `CLAUDECODE`,
+`CODEX_CI`, `CURSOR_AGENT`, `GEMINI_CLI`, `OPENCODE`, or `OPENCODE_CLIENT`
+default to JSON automatically. Set `LOGBREW_OUTPUT=json` or
+`LOGBREW_OUTPUT=text` to override the default (`--json` wins). In those agent
+sessions, `projects archive`, `projects keys revoke`, `mcp revoke`, and
+`mcp install` require `--yes` and otherwise exit with code 2 and
+`confirmation_required`.
+
 When a command fails, the output names the problem and the next step to fix
 it.
 
@@ -134,13 +142,17 @@ logbrew local
 logbrew mcp install --dry-run
 logbrew mcp install --client cursor --yes
 logbrew mcp serve
+logbrew mcp grants --json
+logbrew mcp revoke <grant_id> --yes
 ```
 
 `logbrew mcp install` writes project MCP config for Claude Code (`.mcp.json`),
 Grok Build (formerly Cursor; `--client cursor`, `.cursor/mcp.json`), Codex
 (`.codex/config.toml`), VS Code (`.vscode/mcp.json`), and OpenCode
 (`opencode.json`). Use `https://logbrew.co/mcp` or `logbrew mcp serve` with
-Gemini CLI and other MCP-compatible clients.
+Gemini CLI and other MCP-compatible clients. Run `logbrew mcp grants` to review
+connected hosted MCP clients and `logbrew mcp revoke <grant_id> --yes` to
+disconnect one.
 
 ## More commands
 

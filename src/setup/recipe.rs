@@ -595,12 +595,12 @@ fn manual_init(integration: &str, service: &str) -> String {
     )
 }
 
-/// Returns detected agent clients and the MCP config change each needs.
+/// Returns detected project-scoped agent clients and the MCP config change each needs.
 pub(super) fn mcp(
     dir: &Path,
     home: Option<&Path>,
 ) -> Vec<(crate::mcp_install::McpInstallClient, Action)> {
-    crate::mcp_install::plan_detected(dir, home)
+    crate::mcp_install::plan_detected(dir, home, false)
         .into_iter()
         .map(|plan| {
             let action = match plan.outcome {

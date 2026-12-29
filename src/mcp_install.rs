@@ -19,24 +19,51 @@ const MAX_PROMPT_BYTES: u64 = 1024;
 pub enum McpInstallClient {
     /// Claude Code project config (`.mcp.json`).
     ClaudeCode,
-    /// Cursor project config (`.cursor/mcp.json`).
+    /// Cursor / Grok Build project config (`.cursor/mcp.json`).
     Cursor,
-    /// Visual Studio Code project config (`.vscode/mcp.json`).
+    /// Visual Studio Code / GitHub Copilot project config (`.vscode/mcp.json`).
     VsCode,
     /// Codex project config (`.codex/config.toml`).
     Codex,
     /// OpenCode project config (`opencode.json`).
     OpenCode,
+    /// Gemini CLI project config (`.gemini/settings.json`).
+    GeminiCli,
+    /// Antigravity user config (`~/.gemini/config/mcp_config.json`).
+    Antigravity,
+    /// Windsurf user config (`~/.codeium/windsurf/mcp_config.json`).
+    Windsurf,
+    /// Cline user config (`~/.cline/data/settings/cline_mcp_settings.json`).
+    Cline,
+    /// Kiro user config (`~/.kiro/settings/mcp.json`).
+    Kiro,
+    /// Zed user config (`~/.config/zed/settings.json`).
+    Zed,
+}
+
+/// Directory root that owns a client's MCP configuration file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ConfigScope {
+    /// Project-scoped config file under the current working directory.
+    Project,
+    /// User-scoped config file under the user's home directory.
+    Home,
 }
 
 impl McpInstallClient {
     /// Every supported client in stable output order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 11] = [
         Self::ClaudeCode,
         Self::Cursor,
         Self::VsCode,
         Self::Codex,
         Self::OpenCode,
+        Self::GeminiCli,
+        Self::Antigravity,
+        Self::Windsurf,
+        Self::Cline,
+        Self::Kiro,
+        Self::Zed,
     ];
 
     /// Parses a `--client` argument value.
@@ -44,10 +71,16 @@ impl McpInstallClient {
     pub fn parse(value: &str) -> Option<Self> {
         match value.to_ascii_lowercase().as_str() {
             "claude" | "claude-code" => Some(Self::ClaudeCode),
-            "cursor" => Some(Self::Cursor),
-            "vscode" | "vs-code" => Some(Self::VsCode),
+            "cursor" | "grok" | "grok-build" => Some(Self::Cursor),
+            "vscode" | "vs-code" | "github-copilot" => Some(Self::VsCode),
             "codex" => Some(Self::Codex),
             "opencode" => Some(Self::OpenCode),
+            "gemini-cli" | "gemini" => Some(Self::GeminiCli),
+            "antigravity" => Some(Self::Antigravity),
+            "windsurf" => Some(Self::Windsurf),
+            "cline" => Some(Self::Cline),
+            "kiro" => Some(Self::Kiro),
+            "zed" => Some(Self::Zed),
             _ => None,
         }
     }
@@ -61,6 +94,12 @@ impl McpInstallClient {
             Self::VsCode => "vscode",
             Self::Codex => "codex",
             Self::OpenCode => "opencode",
+            Self::GeminiCli => "gemini-cli",
+            Self::Antigravity => "antigravity",
+            Self::Windsurf => "windsurf",
+            Self::Cline => "cline",
+            Self::Kiro => "kiro",
+            Self::Zed => "zed",
         }
     }
 
@@ -73,10 +112,16 @@ impl McpInstallClient {
             Self::VsCode => "VS Code",
             Self::Codex => "Codex",
             Self::OpenCode => "OpenCode",
+            Self::GeminiCli => "Gemini CLI",
+            Self::Antigravity => "Antigravity",
+            Self::Windsurf => "Windsurf",
+            Self::Cline => "Cline",
+            Self::Kiro => "Kiro",
+            Self::Zed => "Zed",
         }
     }
 
-    /// Project-scoped config file path relative to the working directory.
+    /// Config file path shown in reports (project-relative or `~/` home-relative).
     #[must_use]
     pub const fn config_path(self) -> &'static str {
         match self {
@@ -85,10 +130,37 @@ impl McpInstallClient {
             Self::VsCode => ".vscode/mcp.json",
             Self::Codex => ".codex/config.toml",
             Self::OpenCode => "opencode.json",
+            Self::GeminiCli => ".gemini/settings.json",
+            Self::Antigravity => "~/.gemini/config/mcp_config.json",
+            Self::Windsurf => "~/.codeium/windsurf/mcp_config.json",
+            Self::Cline => "~/.cline/data/settings/cline_mcp_settings.json",
+            Self::Kiro => "~/.kiro/settings/mcp.json",
+            Self::Zed => "~/.config/zed/settings.json",
         }
     }
 
-    /// Project or home directory markers that show this client is in use.
+    /// Whether this client's config file lives in the project directory or home directory.
+    const fn scope(self) -> ConfigScope {
+        match self {
+            Self::ClaudeCode
+            | Self::Cursor
+            | Self::VsCode
+            | Self::Codex
+            | Self::OpenCode
+            | Self::GeminiCli => ConfigScope::Project,
+            Self::Antigravity | Self::Windsurf | Self::Cline | Self::Kiro | Self::Zed => {
+                ConfigScope::Home
+            }
+        }
+    }
+
+    /// Config file path relative to its owning root (`cwd` or `home`).
+    fn relative_config_path(self) -> &'static str {
+        let path = self.config_path();
+        path.strip_prefix("~/").unwrap_or(path)
+    }
+
+    /// Directory or file markers that show this client is in use.
     const fn markers(self) -> &'static [&'static str] {
         match self {
             Self::ClaudeCode => &[".claude", "CLAUDE.md", ".mcp.json"],
@@ -96,6 +168,12 @@ impl McpInstallClient {
             Self::VsCode => &[".vscode"],
             Self::Codex => &[".codex"],
             Self::OpenCode => &["opencode.json", ".opencode", ".config/opencode"],
+            Self::GeminiCli => &[".gemini/settings.json"],
+            Self::Antigravity => &[".gemini/config"],
+            Self::Windsurf => &[".codeium/windsurf"],
+            Self::Cline => &[".cline"],
+            Self::Kiro => &[".kiro"],
+            Self::Zed => &[".config/zed"],
         }
     }
 
@@ -106,7 +184,7 @@ impl McpInstallClient {
                 key: "mcpServers",
                 entry: r#"{ "type": "http", "url": "https://logbrew.co/mcp" }"#,
             },
-            Self::Cursor => ConfigFormat::Json {
+            Self::Cursor | Self::Kiro => ConfigFormat::Json {
                 key: "mcpServers",
                 entry: r#"{ "url": "https://logbrew.co/mcp" }"#,
             },
@@ -118,6 +196,22 @@ impl McpInstallClient {
             Self::OpenCode => ConfigFormat::Json {
                 key: "mcp",
                 entry: r#"{ "type": "remote", "url": "https://logbrew.co/mcp" }"#,
+            },
+            Self::GeminiCli => ConfigFormat::Json {
+                key: "mcpServers",
+                entry: r#"{ "httpUrl": "https://logbrew.co/mcp" }"#,
+            },
+            Self::Antigravity | Self::Windsurf => ConfigFormat::Json {
+                key: "mcpServers",
+                entry: r#"{ "serverUrl": "https://logbrew.co/mcp" }"#,
+            },
+            Self::Cline => ConfigFormat::Json {
+                key: "mcpServers",
+                entry: r#"{ "type": "streamableHttp", "url": "https://logbrew.co/mcp", "disabled": false }"#,
+            },
+            Self::Zed => ConfigFormat::Json {
+                key: "context_servers",
+                entry: r#"{ "url": "https://logbrew.co/mcp" }"#,
             },
         }
     }
@@ -264,10 +358,15 @@ pub(crate) fn unified_diff(
         .zip(after[prefix..].iter().rev())
         .take_while(|(left, right)| left == right)
         .count();
+    let (from_prefix, to_prefix) = if path.starts_with("~/") {
+        ("", "")
+    } else {
+        ("a/", "b/")
+    };
     let mut text = format!(
-        "--- {}\n+++ b/{path}\n",
+        "--- {}\n+++ {to_prefix}{path}\n",
         if before_text.is_some() {
-            format!("a/{path}")
+            format!("{from_prefix}{path}")
         } else {
             String::from("/dev/null")
         }
@@ -295,56 +394,105 @@ pub(crate) fn unified_diff(
     text
 }
 
+/// Resolves the owning root directory (`cwd` or `home`) for one MCP client.
+fn target_root<'a>(
+    client: McpInstallClient,
+    dir: Option<&'a Path>,
+    home: Option<&'a Path>,
+) -> Result<&'a Path, RuntimeError> {
+    match client.scope() {
+        ConfigScope::Project => dir.ok_or(RuntimeError::Unavailable {
+            message: "current working directory is unavailable",
+            next: "run logbrew mcp install from a readable project directory",
+        }),
+        ConfigScope::Home => home.ok_or(RuntimeError::Unavailable {
+            message: "home directory is unavailable",
+            next: "set HOME to a readable home directory, then rerun logbrew mcp install",
+        }),
+    }
+}
+
 /// Detects supported MCP clients from `dir` and `home` and plans each config change.
-pub(crate) fn plan_detected(dir: &Path, home: Option<&Path>) -> Vec<McpClientPlan> {
+///
+/// When `include_home` is false, only project-scoped clients under `dir` are planned.
+pub(crate) fn plan_detected(
+    dir: &Path,
+    home: Option<&Path>,
+    include_home: bool,
+) -> Vec<McpClientPlan> {
     McpInstallClient::ALL
         .into_iter()
-        .filter(|client| {
-            client.markers().iter().any(|marker| {
-                std::iter::once(dir)
-                    .chain(home)
-                    .any(|root| std::fs::symlink_metadata(root.join(marker)).is_ok())
-            })
+        .filter_map(|client| match client.scope() {
+            ConfigScope::Project => {
+                let detected = client.markers().iter().any(|marker| {
+                    std::iter::once(dir)
+                        .chain(home)
+                        .any(|root| std::fs::symlink_metadata(root.join(marker)).is_ok())
+                });
+                detected.then(|| plan_one(dir, client))
+            }
+            ConfigScope::Home => {
+                let home_dir = include_home.then_some(home).flatten()?;
+                let detected = client
+                    .markers()
+                    .iter()
+                    .any(|marker| std::fs::symlink_metadata(home_dir.join(marker)).is_ok());
+                detected.then(|| plan_one(home_dir, client))
+            }
         })
-        .map(|client| plan_one(dir, client))
         .collect()
 }
 
 /// Plans config updates for explicit clients, or auto-detected clients when `explicit` is empty.
 fn plan_clients(
-    dir: &Path,
+    dir: Option<&Path>,
     home: Option<&Path>,
     explicit: &[McpInstallClient],
-) -> Vec<McpClientPlan> {
+) -> Result<Vec<McpClientPlan>, RuntimeError> {
     if explicit.is_empty() {
-        plan_detected(dir, home)
-    } else {
-        explicit
-            .iter()
-            .copied()
-            .map(|client| plan_one(dir, client))
-            .collect()
+        let project_dir = dir.ok_or(RuntimeError::Unavailable {
+            message: "current working directory is unavailable",
+            next: "run logbrew mcp install from a readable project directory",
+        })?;
+        return Ok(plan_detected(project_dir, home, true));
     }
+    explicit
+        .iter()
+        .copied()
+        .map(|client| Ok(plan_one(target_root(client, dir, home)?, client)))
+        .collect()
 }
 
 /// Plans the config file update for one client.
-fn plan_one(dir: &Path, client: McpInstallClient) -> McpClientPlan {
+fn plan_one(root: &Path, client: McpInstallClient) -> McpClientPlan {
     let outcome = match client.format() {
-        ConfigFormat::Json { key, entry } => plan_json(dir, client.config_path(), key, entry),
-        ConfigFormat::CodexToml => plan_codex_toml(dir, client.config_path()),
+        ConfigFormat::Json { key, entry } => plan_json(
+            root,
+            client.relative_config_path(),
+            client.config_path(),
+            key,
+            entry,
+        ),
+        ConfigFormat::CodexToml => plan_codex_toml(root, client.relative_config_path()),
     };
     McpClientPlan { client, outcome }
 }
 
 /// Plans a non-destructive JSON config create or merge.
-fn plan_json(dir: &Path, path: &str, key: &str, entry: &str) -> McpPlanOutcome {
+fn plan_json(
+    root: &Path,
+    relative: &str,
+    display_path: &str,
+    key: &str,
+    entry: &str,
+) -> McpPlanOutcome {
     let manual = || {
         McpPlanOutcome::Manual(format!(
-            "Add \"logbrew\": {entry} under \"{key}\" in {path}."
+            "Add \"logbrew\": {entry} under \"{key}\" in {display_path}."
         ))
     };
-    let Some(before) = read_regular_file(dir, path) else {
-        if std::fs::symlink_metadata(dir.join(path)).is_ok() {
+    let Some(before) = read_regular_file(root, relative) else {
+        if std::fs::symlink_metadata(root.join(relative)).is_ok() {
             return manual();
         }
         return McpPlanOutcome::Edit {
@@ -363,14 +511,14 @@ fn plan_json(dir: &Path, path: &str, key: &str, entry: &str) -> McpPlanOutcome {
 }
 
 /// Plans a non-destructive Codex TOML config create or merge.
-fn plan_codex_toml(dir: &Path, path: &str) -> McpPlanOutcome {
+fn plan_codex_toml(root: &Path, path: &str) -> McpPlanOutcome {
     let manual = || {
         McpPlanOutcome::Manual(format!(
             "Add [mcp_servers.logbrew] with url = \"{HOSTED_MCP_URL}\" to {path}."
         ))
     };
-    let Some(before) = read_regular_file(dir, path) else {
-        if std::fs::symlink_metadata(dir.join(path)).is_ok() {
+    let Some(before) = read_regular_file(root, path) else {
+        if std::fs::symlink_metadata(root.join(path)).is_ok() {
             return manual();
         }
         return McpPlanOutcome::Edit {
@@ -837,18 +985,17 @@ fn run<R: BufRead, W: Write>(
     input: Option<&mut R>,
     output: &mut W,
 ) -> Result<(), RuntimeError> {
-    let dir = env.cwd.as_deref().ok_or(RuntimeError::Unavailable {
-        message: "current working directory is unavailable",
-        next: "run logbrew mcp install from a readable project directory",
-    })?;
-    let plans = plan_clients(dir, env.home.as_deref(), options.clients.as_slice());
+    let dir = env.cwd.as_deref();
+    let home = env.home.as_deref();
+    let plans = plan_clients(dir, home, options.clients.as_slice())?;
     if plans.is_empty() {
         return write_no_clients(options.dry_run, json, output);
     }
 
     // Fail closed across all targeted clients before writing any file.
     for plan in &plans {
-        if check_no_symlinks(dir, plan.client.config_path()).is_none() {
+        let root = target_root(plan.client, dir, home)?;
+        if check_no_symlinks(root, plan.client.relative_config_path()).is_none() {
             return Err(unsafe_file());
         }
         if matches!(plan.outcome, McpPlanOutcome::Manual(_)) {
@@ -893,7 +1040,8 @@ fn run<R: BufRead, W: Write>(
     }
 
     for (client, before, after) in &edits {
-        write_atomic_checked(dir, client.config_path(), *before, after, false).map_err(
+        let root = target_root(*client, dir, home)?;
+        write_atomic_checked(root, client.relative_config_path(), *before, after, false).map_err(
             |error| match error {
                 CheckedWriteError::Symlink => unsafe_file(),
                 CheckedWriteError::Changed => file_changed(),
@@ -911,7 +1059,7 @@ fn write_no_clients<W: Write>(
     json: bool,
     output: &mut W,
 ) -> Result<(), RuntimeError> {
-    let next = "run logbrew mcp install --client claude|cursor|vscode|codex|opencode";
+    let next = "run logbrew mcp install --client claude|cursor|vscode|codex|opencode|gemini-cli|antigravity|windsurf|cline|kiro|zed";
     if json {
         let body = serde_json::json!({
             "ok": true,

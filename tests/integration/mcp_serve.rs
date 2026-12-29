@@ -131,6 +131,10 @@ async_test!(serve_end_to_end_stdio_reuses_stored_login_and_refreshes_on_401 -> T
     let res = parse_jsonrpc_lines(&output)?;
     assert_eq!(res.len(), 6, "notification must emit no line");
     assert_eq!(res[0]["result"]["protocolVersion"], "2025-11-25");
+    assert_eq!(
+        res[0]["result"]["capabilities"],
+        json!({"prompts": {"listChanged": false}, "tools": {}})
+    );
     assert_eq!(res[0]["result"]["serverInfo"]["name"], "logbrew-cli");
     assert_eq!(res[1]["result"], json!({}));
     let names = res[2]["result"]["tools"].as_array().ok_or("tools array")?.iter().filter_map(|t| t["name"].as_str()).collect::<Vec<_>>();
@@ -422,6 +426,161 @@ async_test!(serve_handles_malformed_oversized_injection_and_hostile_upstream_err
     assert_eq!(res[8]["error"]["code"], -32_600);
     assert_eq!(res[9]["id"], 15);
     assert_eq!(res[9]["result"], json!({}));
+    Ok(())
+});
+
+async_test!(serve_exposes_static_prompts_and_output_schemas -> TestResult, {
+    const EXPECTED_PROMPTS: [&str; 4] = [
+        "debug_production_issue",
+        "investigate_slow_trace",
+        "verify_release_health",
+        "analyze_product_funnel",
+    ];
+    let server = MockServer::start().await?;
+    let home = super::isolated_home("logbrew-mcp-serve", "prompts-and-schemas")?;
+
+    let payload = join_lines(&[
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}}),
+        json!({"jsonrpc": "2.0", "id": 2, "method": "prompts/list"}),
+        json!({"jsonrpc": "2.0", "id": 3, "method": "prompts/get", "params": {"name": "debug_production_issue", "arguments": {"issue_id": "iss_123", "project_id": PROJECT_ONE}}}),
+        json!({"jsonrpc": "2.0", "id": 4, "method": "prompts/get", "params": {"name": "investigate_slow_trace", "arguments": {"trace_id": "trc_456"}}}),
+        json!({"jsonrpc": "2.0", "id": 5, "method": "prompts/get", "params": {"name": "verify_release_health", "arguments": {"project_id": PROJECT_ONE, "release": "1.2.3", "environment": "production"}}}),
+        json!({"jsonrpc": "2.0", "id": 6, "method": "prompts/get", "params": {"name": "analyze_product_funnel", "arguments": {"project_id": PROJECT_ONE, "since": "2026-12-01T00:00:00Z"}}}),
+        json!({"jsonrpc": "2.0", "id": 7, "method": "tools/list"}),
+        json!({"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "search", "arguments": {"operation": "issues.list.v8"}}}),
+        json!({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "search", "arguments": {"operation": "issues.list.v8", "output_schema": false}}}),
+        json!({"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "search", "arguments": {"operation": "issues.list.v8", "output_schema": true}}}),
+        json!({"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "search", "arguments": {"operation": "issues.list.v8", "output_schema": "yes"}}}),
+        json!({"jsonrpc": "2.0", "id": 20, "method": "prompts/list", "params": {"cursor": "SYNTHETIC_PRIVATE_CURSOR"}}),
+        json!({"jsonrpc": "2.0", "id": 21, "method": "prompts/list", "params": {"cursor": null}}),
+        json!({"jsonrpc": "2.0", "id": 22, "method": "prompts/get", "params": {"name": "SYNTHETIC_UNKNOWN_PROMPT"}}),
+        json!({"jsonrpc": "2.0", "id": 23, "method": "prompts/get", "params": {"name": "debug_production_issue"}}),
+        json!({"jsonrpc": "2.0", "id": 24, "method": "prompts/get", "params": {"name": "debug_production_issue", "arguments": {}}}),
+        json!({"jsonrpc": "2.0", "id": 25, "method": "prompts/get", "params": {"name": "debug_production_issue", "arguments": {"issue_id": "   "}}}),
+        json!({"jsonrpc": "2.0", "id": 26, "method": "prompts/get", "params": {"name": "debug_production_issue", "arguments": {"issue_id": "iss_1", "extra": "SYNTHETIC_PRIVATE_ARG"}}}),
+        json!({"jsonrpc": "2.0", "id": 27, "method": "prompts/get", "params": {"name": "debug_production_issue", "arguments": {"issue_id": "iss_1\nSYNTHETIC_PRIVATE_LINE"}}}),
+        json!({"jsonrpc": "2.0", "id": 28, "method": "prompts/get", "params": {"name": "debug_production_issue", "arguments": {"issue_id": 123}}}),
+        json!({"jsonrpc": "2.0", "id": 29, "method": "prompts/get", "params": {"name": ["SYNTHETIC_PRIVATE_NAME"], "arguments": {}}}),
+        json!({"jsonrpc": "2.0", "id": 30, "method": "prompts/get", "params": {"name": "debug_production_issue", "arguments": "SYNTHETIC_PRIVATE_ARGS"}}),
+    ]);
+    let output = run_stdio(
+        serve_cmd(home.as_path(), Some(server.uri().as_str()), Some("account-token"), &["--allow-write"]),
+        payload,
+    )
+    .await?;
+    let _cleanup = std::fs::remove_dir_all(home.as_path());
+    assert!(
+        output.status.success() && output.stderr.is_empty(),
+        "prompts and schema session failed: {}",
+        String::from_utf8_lossy(output.stderr.as_slice())
+    );
+    assert!(
+        server.received_requests().is_empty(),
+        "prompts, tools/list, and search must make zero upstream calls"
+    );
+
+    let res = parse_jsonrpc_lines(&output)?;
+    assert_eq!(res.len(), 22);
+    assert_eq!(
+        res[0]["result"]["capabilities"],
+        json!({"prompts": {"listChanged": false}, "tools": {}})
+    );
+
+    let prompts = res[1]["result"]["prompts"]
+        .as_array()
+        .ok_or("prompts array")?;
+    let prompt_names: Vec<&str> = prompts
+        .iter()
+        .filter_map(|prompt| prompt["name"].as_str())
+        .collect();
+    assert_eq!(prompt_names, EXPECTED_PROMPTS);
+    for prompt in prompts {
+        assert!(prompt["title"].as_str().is_some_and(|text| !text.is_empty()));
+        assert!(prompt["description"].as_str().is_some_and(|text| !text.is_empty()));
+        assert!(prompt["arguments"].as_array().is_some_and(|args| !args.is_empty()));
+    }
+
+    let tools = res[6]["result"]["tools"]
+        .as_array()
+        .ok_or("tools array")?;
+    assert_eq!(tools.len(), 40);
+    let read_tools: std::collections::BTreeSet<&str> = tools
+        .iter()
+        .filter(|tool| tool["annotations"]["readOnlyHint"] == true)
+        .filter_map(|tool| tool["name"].as_str())
+        .collect();
+
+    for (reply, expected_tool, expected_value) in [
+        (&res[2], "issues_investigate", "iss_123"),
+        (&res[3], "traces_investigate", "trc_456"),
+        (&res[4], "releases_investigate", "1.2.3"),
+        (&res[5], "analytics_funnel", "2026-12-01T00:00:00Z"),
+    ] {
+        assert_eq!(reply["result"]["messages"][0]["role"], "user");
+        let text = reply["result"]["messages"][0]["content"]["text"]
+            .as_str()
+            .ok_or("prompt text")?;
+        assert!(text.contains(expected_tool) && text.contains(expected_value) && text.is_ascii());
+        for word in text
+            .split(|ch: char| !(ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_'))
+            .filter(|word| word.contains('_'))
+        {
+            if matches!(word, "iss_123" | "trc_456" | "trace_id") {
+                continue;
+            }
+            assert!(
+                read_tools.contains(word),
+                "prompt referenced non-read-only or unknown tool {word}"
+            );
+        }
+    }
+
+    let expected_output_schema = json!({
+        "type": "object",
+        "properties": {
+            "data": {"type": ["object", "null"]},
+            "error": {}
+        },
+        "required": ["data", "error"]
+    });
+    for tool in tools {
+        let schema = tool.get("outputSchema").ok_or("missing outputSchema")?;
+        assert_eq!(schema, &expected_output_schema);
+        let obj = schema.as_object().ok_or("outputSchema object")?;
+        for forbidden in ["oneOf", "anyOf", "allOf", "not", "if", "enum", "const"] {
+            assert!(!obj.contains_key(forbidden), "top-level combinator {forbidden}");
+        }
+    }
+    let list_tokens = serde_json::to_vec(&res[6])?.len().div_ceil(4);
+    assert!(
+        list_tokens < 9_500,
+        "tools/list uses {list_tokens} estimated tokens (limit 9500)"
+    );
+
+    assert!(res[7]["result"]["structuredContent"]["data"].get("output_schema").is_none());
+    assert!(res[8]["result"]["structuredContent"]["data"].get("output_schema").is_none());
+    assert_eq!(
+        res[9]["result"]["structuredContent"]["data"]["output_schema"],
+        json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object"
+        })
+    );
+    assert_eq!(res[10]["result"]["isError"], true);
+    assert_eq!(
+        res[10]["result"]["structuredContent"]["error"]["code"],
+        "invalid_input"
+    );
+
+    for invalid_reply in &res[11..] {
+        assert_eq!(invalid_reply["error"]["code"], -32_602);
+        assert!(invalid_reply.get("result").is_none());
+        assert!(invalid_reply["error"].get("data").is_none());
+        assert!(
+            !invalid_reply.to_string().contains("SYNTHETIC_"),
+            "prompt error leaked input: {invalid_reply}"
+        );
+    }
     Ok(())
 });
 

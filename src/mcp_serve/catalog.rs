@@ -452,8 +452,35 @@ fn input_schema(op: OpMeta) -> Value {
     Value::Object(root)
 }
 
+/// Builds the Draft 2020-12 operation output schema for `search` (`output_schema: true`).
+fn operation_output_schema() -> Value {
+    json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+    })
+}
+
+/// Builds a compact Draft 2020-12 `outputSchema` for a listed operation tool,
+/// wrapping the operation's `output_schema` root type in the server's
+/// `{data, error}` result envelope.
+fn compact_output_schema(schema: &Value) -> Value {
+    let data = match schema.get("type").and_then(Value::as_str) {
+        Some(kind) => json!({ "type": [kind, "null"] }),
+        None => json!({}),
+    };
+    json!({
+        "type": "object",
+        "properties": {
+            "data": data,
+            "error": {},
+        },
+        "required": ["data", "error"],
+    })
+}
+
 /// Lists all MCP tool definitions allowed for the current server mode.
 pub(super) fn listed_tools(allow_write: bool) -> Vec<Value> {
+    let output_schema = compact_output_schema(&operation_output_schema());
     OPERATIONS
         .iter()
         .map(parse_row)
@@ -466,6 +493,7 @@ pub(super) fn listed_tools(allow_write: bool) -> Vec<Value> {
                 "title": title,
                 "description": op.summary,
                 "inputSchema": input_schema(op),
+                "outputSchema": output_schema,
                 "annotations": {
                     "title": title,
                     "readOnlyHint": !op.policy.is_write(),
@@ -501,19 +529,26 @@ pub(super) fn search(arguments: &Map<String, Value>) -> Result<Value, &'static s
         if arguments
             .keys()
             .any(|k| !matches!(k.as_str(), "operation" | "output_schema"))
-            || arguments
-                .get("output_schema")
-                .is_some_and(|v| !v.is_boolean())
         {
             return Err("invalid search arguments");
         }
+        let with_output = match arguments.get("output_schema") {
+            None => false,
+            Some(value) => value.as_bool().ok_or("invalid search arguments")?,
+        };
         let op_id = op_value.as_str().ok_or("operation must be a string")?;
         let op = find_by_id(op_id)
             .or_else(|| find_by_tool(op_id))
             .ok_or("unknown operation")?;
-        return Ok(
-            json!({ "id": op.id, "tool": tool_name(op.id), "info": operation_info(op), "input_schema": input_schema(op) }),
-        );
+        let mut contract = Map::new();
+        drop(contract.insert(String::from("id"), json!(op.id)));
+        drop(contract.insert(String::from("tool"), json!(tool_name(op.id))));
+        drop(contract.insert(String::from("info"), operation_info(op)));
+        drop(contract.insert(String::from("input_schema"), input_schema(op)));
+        if with_output {
+            drop(contract.insert(String::from("output_schema"), operation_output_schema()));
+        }
+        return Ok(Value::Object(contract));
     }
     if arguments
         .keys()
