@@ -260,7 +260,8 @@ not signed in and `LOGBREW_SERVER_API_KEY` plus a project ID (`--project`,
 environment, `.env.local`, or `.env`, setup skips browser sign-in, installs the
 SDK, writes the init code, and verifies the key directly through SDK ingest. Add
 `--mcp` to add the hosted MCP server to the project config of detected agent
-clients (Claude Code, Grok Build (formerly Cursor), and VS Code),
+clients (Claude Code, Grok Build (formerly Cursor), VS Code, Codex, and
+OpenCode),
 `--project <project_id>` to use an
 existing project, and `--sample-data` to load a removable sample trace, logs,
 actions, and issue into a project that has no events yet. Sample data is never
