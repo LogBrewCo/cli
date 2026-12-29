@@ -72,6 +72,9 @@ fn root_help_surfaces_release_environment_pairing() {
          help json."
     ));
     assert!(text.contains("Examples: logbrew examples."));
+    let issues_help = help::help_text(HelpTopic::ReadIssues);
+    assert!(issues_help.contains("[--severity <info|warning|error|critical>]"));
+    assert!(issues_help.contains("Severity accepts info, warning, error, or critical"));
 }
 
 #[test]

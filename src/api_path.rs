@@ -21,7 +21,7 @@ struct ReadPathFilters<'a> {
     session: Option<&'a str>,
     /// Optional trace ID filter.
     trace: Option<&'a str>,
-    /// Optional log severity filter.
+    /// Optional log or issue severity filter.
     level: Option<&'a str>,
     /// Optional log message substring search.
     search: Option<&'a str>,
@@ -185,6 +185,7 @@ fn issue_list_path(filters: &ReadPathFilters<'_>) -> String {
             ("since", filters.since),
             ("until", filters.until),
             ("status", filters.status),
+            ("severity", filters.level),
             ("priority", filters.priority),
             ("assignee", filters.assignee),
             ("project_id", filters.project),
@@ -301,7 +302,7 @@ pub(crate) fn explain_path(target: &ExplainTarget) -> String {
     }
 }
 
-/// Builds one explicit version-17 issue investigation path.
+/// Builds one explicit version-18 issue investigation path.
 fn issue_explain_path(id: &str, occurrence: &IssueOccurrenceSelection) -> String {
     let base = format!(
         "/api/telemetry/issues/{}/investigation",
@@ -315,7 +316,7 @@ fn issue_explain_path(id: &str, occurrence: &IssueOccurrenceSelection) -> String
     };
     path_with_query(
         base.as_str(),
-        &[("response_version", Some("17")), (name, Some(value))],
+        &[("response_version", Some("18")), (name, Some(value))],
     )
 }
 

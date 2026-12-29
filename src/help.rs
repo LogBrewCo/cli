@@ -735,6 +735,7 @@ Limit must be a positive whole number.";
 const READ_ISSUES_HELP: &str = "\
 Usage:
   logbrew read issues [--release <release>] [--environment production] [--status unresolved] \
+                                [--severity <info|warning|error|critical>] \
                                 [--priority <high|medium|low>] [--assignee <me|none|my_teams|user_id|team:<team_id>>] \
                                 [--service <service_name>] [--since <24h|7d|RFC3339>] [--until \
                                 <RFC3339>] [--project <project_id>] [--pagination cursor] \
@@ -750,6 +751,7 @@ Usage:
 
 Reads grouped issues across releases and environments.
 Status accepts unresolved/open, resolved/closed, or archived/ignored, case-insensitively.
+Severity accepts info, warning, error, or critical, case-insensitively; --level is also accepted.
 Priority accepts high, medium, or low.
 Assignee accepts me, none for unassigned issues, or a user ID.
 Issue shortcuts accept status words, such as logbrew issues open, logbrew issue open, logbrew open \
