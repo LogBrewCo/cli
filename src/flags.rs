@@ -539,7 +539,7 @@ fn apply_read_filter(
         ReadFilterKind::Trace => read.trace = Some(value),
         ReadFilterKind::Level => read.level = Some(normalize_log_level(&value)?),
         ReadFilterKind::Search => read.search = Some(value),
-        ReadFilterKind::Project => read.project = Some(value),
+        ReadFilterKind::Project => read.project = Some(validate_project_id(&value)?),
         ReadFilterKind::Release => read.release = Some(value),
         ReadFilterKind::Environment => read.environment = Some(value),
         ReadFilterKind::Status => {
@@ -687,6 +687,15 @@ pub(crate) fn normalize_log_level(level: &str) -> Result<String, CliError> {
         "error" | "err" => Ok(String::from("error")),
         "fatal" | "critical" => Ok(String::from("critical")),
         other => Err(CliError::UnknownLogLevel(other.to_owned())),
+    }
+}
+
+/// Validates and lowercases a project UUID filter.
+fn validate_project_id(project: &str) -> Result<String, CliError> {
+    if crate::ids::is_uuid(project) {
+        Ok(project.to_ascii_lowercase())
+    } else {
+        Err(CliError::InvalidProjectId)
     }
 }
 

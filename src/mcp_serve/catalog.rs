@@ -177,10 +177,10 @@ const OPERATIONS: &[(&str, &str, &str, &str)] = &[
         "Find suggested owners for one issue by issue_id.",
     ),
     (
-        "issues.ownership.v1",
-        "GET /api/telemetry/issues/ownership",
+        "issues.ownership.v2",
+        "GET /api/telemetry/issues/ownership?v=2",
         "*project_id",
-        "Read a project's issue ownership rules and CODEOWNERS text.",
+        "Read project ownership rules, CODEOWNERS, unresolved owners, and auto-assign setting. For one issue, use issues_owners.",
     ),
     (
         "issues.reopen.v1",
@@ -530,11 +530,15 @@ pub(super) fn search(arguments: &Map<String, Value>) -> Result<Value, &'static s
             .keys()
             .any(|k| !matches!(k.as_str(), "operation" | "output_schema"))
         {
-            return Err("invalid search arguments");
+            return Err(
+                "invalid search arguments; pass operation with optional boolean output_schema, or query with optional after, limit, and all_versions",
+            );
         }
         let with_output = match arguments.get("output_schema") {
             None => false,
-            Some(value) => value.as_bool().ok_or("invalid search arguments")?,
+            Some(value) => value
+                .as_bool()
+                .ok_or("output_schema must be a boolean; pass operation with optional boolean output_schema")?,
         };
         let op_id = op_value.as_str().ok_or("operation must be a string")?;
         let op = find_by_id(op_id)
@@ -557,7 +561,9 @@ pub(super) fn search(arguments: &Map<String, Value>) -> Result<Value, &'static s
             .get("all_versions")
             .is_some_and(|v| !v.is_boolean())
     {
-        return Err("invalid search arguments");
+        return Err(
+            "invalid search arguments; pass query with optional after, limit, and all_versions, or pass operation with optional boolean output_schema",
+        );
     }
     let query = arguments
         .get("query")

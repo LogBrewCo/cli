@@ -1190,7 +1190,7 @@ fn parses_common_read_filters_and_paths() {
                 "logbrew",
                 "logs",
                 "--env=production",
-                "--project-id=checkout",
+                "--project-id=123e4567-e89b-12d3-a456-426614174000",
                 "--trace-id=trace_123",
                 "--json",
             ][..],
@@ -1198,13 +1198,13 @@ fn parses_common_read_filters_and_paths() {
                 ReadTarget::Logs,
                 ReadOptions {
                     trace: Some("trace_123".to_owned()),
-                    project: Some("checkout".to_owned()),
+                    project: Some("123e4567-e89b-12d3-a456-426614174000".to_owned()),
                     environment: Some("production".to_owned()),
                     ..ReadOptions::default()
                 },
                 true,
             ),
-            "/api/logs?trace_id=trace_123&project_id=checkout&environment=production",
+            "/api/logs?trace_id=trace_123&project_id=123e4567-e89b-12d3-a456-426614174000&environment=production",
         ),
         (
             &[

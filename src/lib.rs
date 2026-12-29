@@ -664,6 +664,10 @@ pub enum HelpTopic {
     ProjectKeysRevoke,
     /// Backend-owned account usage and quota workflow overview.
     Usage,
+    /// Plan checkout and billing management commands.
+    Billing,
+    /// Issue assignment inbox commands.
+    Inbox,
     /// Connected MCP client grant list and revoke workflow.
     Mcp,
     /// Local no-account collector command.
@@ -741,6 +745,8 @@ impl HelpTopic {
             Self::ProjectKeysList => "projects_keys_list",
             Self::ProjectKeysRevoke => "projects_keys_revoke",
             Self::Usage => "usage",
+            Self::Billing => "billing",
+            Self::Inbox => "inbox",
             Self::Mcp => "mcp",
             Self::Local => "local",
             Self::Operations => "operations",

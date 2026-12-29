@@ -205,6 +205,103 @@ fn built_binary_nested_help_exits_zero_with_accurate_usage()
             ],
             &[],
         ),
+        (
+            &["billing", "--help"],
+            &[
+                "logbrew billing upgrade pro [--json]",
+                "logbrew billing upgrade business [--json]",
+                "logbrew billing portal [--json]",
+            ],
+            &[],
+        ),
+        (
+            &["billing", "upgrade", "--help"],
+            &["logbrew billing upgrade pro [--json]"],
+            &[],
+        ),
+        (
+            &["help", "billing"],
+            &["logbrew billing portal [--json]"],
+            &[],
+        ),
+        (
+            &["inbox", "--help"],
+            &[
+                "logbrew inbox [--limit <1-200>]",
+                "logbrew inbox read [--json]",
+            ],
+            &[],
+        ),
+        (&["help", "inbox"], &["logbrew inbox read [--json]"], &[]),
+        (
+            &["issues", "--help"],
+            &[
+                "logbrew issues archive|resolve|reopen <issue_id>...",
+                "logbrew issues priority <high|medium|low>",
+                "logbrew issues assign <user_id|me|team:<team_id>>",
+                "logbrew issues ownership --project <project_id>",
+                "logbrew issues rule <issue_id>",
+            ],
+            &[],
+        ),
+        (
+            &["issues", "resolve", "--help"],
+            &["logbrew issues archive|resolve|reopen <issue_id>..."],
+            &[],
+        ),
+        (
+            &["issues", "archive", "--help"],
+            &["--until escalating"],
+            &[],
+        ),
+        (
+            &["issues", "ownership", "--help"],
+            &["logbrew issues ownership set --project <project_id>"],
+            &[],
+        ),
+        (
+            &["issues", "priority", "--help"],
+            &["logbrew issues priority <high|medium|low>"],
+            &[],
+        ),
+        (
+            &["issues", "assign", "--help"],
+            &["logbrew issues assign <user_id|me|team:<team_id>>"],
+            &[],
+        ),
+        (
+            &["issues", "rule", "--help"],
+            &["logbrew issues rule <issue_id> <source|info|warning|error|critical> [--json]"],
+            &[],
+        ),
+        (
+            &["logs", "rule", "--help"],
+            &[
+                "logbrew logs rule <log_id> <source|info|warning|error|critical> [--ignore] [--json]",
+            ],
+            &[],
+        ),
+        (&["--help"], &["logbrew projects setup <project_id>"], &[]),
+        (
+            &["projects", "--help"],
+            &["logbrew projects setup <project_id>"],
+            &[],
+        ),
+        (
+            &["projects", "setup", "--help"],
+            &["logbrew projects setup <project_id>"],
+            &[],
+        ),
+        (
+            &["investigate", "--help"],
+            &["schema-version-18"],
+            &["schema-version-17"],
+        ),
+        (
+            &["explain", "--help"],
+            &["schema-version-18"],
+            &["schema-version-10"],
+        ),
     ];
 
     for (args, expected, forbidden) in cases {

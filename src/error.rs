@@ -212,6 +212,9 @@ pub enum CliError {
     /// Project setup source is malformed.
     #[error("invalid setup source: {0}")]
     InvalidSetupSource(String),
+    /// Project ID filter is not a valid UUID.
+    #[error("invalid project id")]
+    InvalidProjectId,
     /// Default project ID from environment or repository env file is not a valid UUID.
     #[error("invalid default project id")]
     InvalidDefaultProject,
@@ -665,6 +668,7 @@ const fn cli_error_code(error: &CliError) -> &'static str {
             "invalid_native_debug_command"
         }
         CliError::InvalidSetupSource(_) => "invalid_setup_source",
+        CliError::InvalidProjectId => "invalid_project_id",
         CliError::InvalidDefaultProject => "invalid_default_project",
         CliError::ConflictingDefaultProject => "conflicting_default_project",
     }
@@ -762,6 +766,7 @@ fn cli_error_next_step(error: &CliError) -> &str {
             "use a UUID in 8-4-4-4-12 form and architecture arm, arm64, arm64e, x86, or x86_64"
         }
         CliError::InvalidSetupSource(_) => "use --source api, cli, or sdk",
+        CliError::InvalidProjectId => "use --project with a project UUID from logbrew projects",
         CliError::InvalidDefaultProject => INVALID_DEFAULT_PROJECT_NEXT_STEP,
         CliError::ConflictingDefaultProject => CONFLICTING_DEFAULT_PROJECT_NEXT_STEP,
         CliError::MissingArgument { next, .. }
