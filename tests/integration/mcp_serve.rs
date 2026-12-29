@@ -110,6 +110,15 @@ async_test!(serve_end_to_end_stdio_reuses_stored_login_and_refreshes_on_401 -> T
         })))
         .expect(1)
         .mount(&server);
+    Mock::auth("GET", "/api/telemetry/issues/ownership", "fresh-access")
+        .and(query_param("project_id", PROJECT_ONE))
+        .and(query_param("response_version", "2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&json!({
+            "project_id": PROJECT_ONE, "rules": "", "codeowners": "", "updated_at": null,
+            "unresolved_owners": [], "auto_assign": true
+        })))
+        .expect(1)
+        .mount(&server);
 
     let payload = join_lines(&[
         json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}}),
@@ -119,6 +128,7 @@ async_test!(serve_end_to_end_stdio_reuses_stored_login_and_refreshes_on_401 -> T
         json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "search", "arguments": {"query": "issues list"}}}),
         json!({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "projects_list", "arguments": {}}}),
         json!({"jsonrpc": "2.0", "id": "call-6", "method": "tools/call", "params": {"name": "execute", "arguments": {"operation": "issues.list.v8", "input": {"status": "unresolved", "limit": 5}}}}),
+        json!({"jsonrpc": "2.0", "id": "call-7", "method": "tools/call", "params": {"name": "execute", "arguments": {"operation": "issues.ownership.v2", "input": {"project_id": PROJECT_ONE}}}}),
     ]);
     let output = run_stdio(serve_cmd(home.as_path(), Some(server.uri().as_str()), None, &[]), payload).await?;
     let persisted = serde_json::from_str::<Value>(&std::fs::read_to_string(session.as_path())?)?;
@@ -129,7 +139,7 @@ async_test!(serve_end_to_end_stdio_reuses_stored_login_and_refreshes_on_401 -> T
     assert_eq!(persisted["refresh_token"], "fresh-refresh");
 
     let res = parse_jsonrpc_lines(&output)?;
-    assert_eq!(res.len(), 6, "notification must emit no line");
+    assert_eq!(res.len(), 7, "notification must emit no line");
     assert_eq!(res[0]["result"]["protocolVersion"], "2025-11-25");
     assert_eq!(
         res[0]["result"]["capabilities"],
@@ -143,6 +153,8 @@ async_test!(serve_end_to_end_stdio_reuses_stored_login_and_refreshes_on_401 -> T
     assert_eq!(res[4]["result"]["structuredContent"]["data"]["projects"][0]["id"], PROJECT_ONE);
     assert_eq!(res[5]["id"], "call-6");
     assert_eq!(res[5]["result"]["structuredContent"]["data"]["issues"][0]["title"], "Payment timeout");
+    assert_eq!(res[6]["id"], "call-7");
+    assert_eq!(res[6]["result"]["structuredContent"]["data"]["auto_assign"], true);
     Ok(())
 });
 
@@ -451,6 +463,8 @@ async_test!(serve_exposes_static_prompts_and_output_schemas -> TestResult, {
         json!({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "search", "arguments": {"operation": "issues.list.v8", "output_schema": false}}}),
         json!({"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "search", "arguments": {"operation": "issues.list.v8", "output_schema": true}}}),
         json!({"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "search", "arguments": {"operation": "issues.list.v8", "output_schema": "yes"}}}),
+        json!({"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "search", "arguments": {"operation": "issues.ownership.v2", "output_schema": true}}}),
+        json!({"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "search", "arguments": {"query": "issues", "output_schema": true}}}),
         json!({"jsonrpc": "2.0", "id": 20, "method": "prompts/list", "params": {"cursor": "SYNTHETIC_PRIVATE_CURSOR"}}),
         json!({"jsonrpc": "2.0", "id": 21, "method": "prompts/list", "params": {"cursor": null}}),
         json!({"jsonrpc": "2.0", "id": 22, "method": "prompts/get", "params": {"name": "SYNTHETIC_UNKNOWN_PROMPT"}}),
@@ -480,7 +494,7 @@ async_test!(serve_exposes_static_prompts_and_output_schemas -> TestResult, {
     );
 
     let res = parse_jsonrpc_lines(&output)?;
-    assert_eq!(res.len(), 22);
+    assert_eq!(res.len(), 24);
     assert_eq!(
         res[0]["result"]["capabilities"],
         json!({"prompts": {"listChanged": false}, "tools": {}})
@@ -571,8 +585,43 @@ async_test!(serve_exposes_static_prompts_and_output_schemas -> TestResult, {
         res[10]["result"]["structuredContent"]["error"]["code"],
         "invalid_input"
     );
+    let bool_err = res[10]["result"]["structuredContent"]["error"]["message"]
+        .as_str()
+        .ok_or("search bool error message")?;
+    assert!(
+        bool_err.contains("operation") && bool_err.contains("output_schema"),
+        "expected actionable search error naming operation and output_schema, got: {bool_err}"
+    );
+    assert_eq!(res[11]["result"]["isError"], false);
+    assert_eq!(
+        res[11]["result"]["structuredContent"]["data"]["id"],
+        "issues.ownership.v2"
+    );
+    assert_eq!(
+        res[11]["result"]["structuredContent"]["data"]["tool"],
+        "issues_ownership"
+    );
+    assert_eq!(
+        res[11]["result"]["structuredContent"]["data"]["output_schema"],
+        json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object"
+        })
+    );
+    assert_eq!(res[12]["result"]["isError"], true);
+    assert_eq!(
+        res[12]["result"]["structuredContent"]["error"]["code"],
+        "invalid_input"
+    );
+    let mixed_err = res[12]["result"]["structuredContent"]["error"]["message"]
+        .as_str()
+        .ok_or("search mixed error message")?;
+    assert!(
+        mixed_err.contains("operation") && mixed_err.contains("output_schema"),
+        "expected actionable search error naming operation and output_schema, got: {mixed_err}"
+    );
 
-    for invalid_reply in &res[11..] {
+    for invalid_reply in &res[13..] {
         assert_eq!(invalid_reply["error"]["code"], -32_602);
         assert!(invalid_reply.get("result").is_none());
         assert!(invalid_reply["error"].get("data").is_none());

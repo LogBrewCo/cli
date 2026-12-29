@@ -546,6 +546,7 @@ fn has_invalid_supported_read_value(flag: &str, value: &str) -> bool {
     match flag {
         "--level" | "--severity" => !is_known_log_level(value),
         "--status" => !is_known_issue_status(value),
+        "--project" | "--project-id" => !crate::ids::is_uuid(value),
         "--limit" => value.parse::<u32>().map_or(true, |limit| limit == 0),
         "--min-duration-ms" => validate_min_duration(value).is_err(),
         "--pagination" => value != "cursor",

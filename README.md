@@ -267,8 +267,8 @@ not signed in and `LOGBREW_SERVER_API_KEY` plus a project ID (`--project`,
 environment, `.env.local`, or `.env`, setup skips browser sign-in, installs the
 SDK, writes the init code, and verifies the key directly through SDK ingest. Add
 `--mcp` to add the hosted MCP server to the project config of detected agent
-clients (Claude Code, Grok Build (formerly Cursor), VS Code, Codex, and
-OpenCode),
+clients (Claude Code, Cursor / Grok Build, VS Code / GitHub Copilot, Codex,
+OpenCode, and Gemini CLI),
 `--project <project_id>` to use an
 existing project, and `--sample-data` to load a removable sample trace, logs,
 actions, and issue into a project that has no events yet. Sample data is never
@@ -510,8 +510,8 @@ bodies are limited to 1 MiB. Press Ctrl-C to stop.
 ### Configure the hosted MCP server
 
 Configure the hosted [LogBrew MCP server](https://logbrew.co/en/mcp-server)
-(`https://logbrew.co/mcp`) in project client config files without running SDK
-setup:
+(`https://logbrew.co/mcp`) in project or user client config files without
+running SDK setup:
 
 ```bash
 logbrew mcp install --dry-run
@@ -519,14 +519,26 @@ logbrew mcp install --client claude --yes
 logbrew mcp install --client cursor --yes
 ```
 
-`logbrew mcp install` supports Claude Code (`--client claude`, `.mcp.json`),
-Grok Build (formerly Cursor; `--client cursor`, `.cursor/mcp.json`), VS Code
-(`--client vscode`, `.vscode/mcp.json`), Codex (`--client codex`,
-`.codex/config.toml`), and OpenCode (`--client opencode`, `opencode.json`).
+`logbrew mcp install` supports 11 AI coding clients:
+
+| Client | `--client` value (aliases) | Config file |
+| --- | --- | --- |
+| Claude Code | `claude` (`claude-code`) | `.mcp.json` |
+| Cursor / Grok Build | `cursor` (`grok`, `grok-build`) | `.cursor/mcp.json` |
+| VS Code / GitHub Copilot | `vscode` (`vs-code`, `github-copilot`) | `.vscode/mcp.json` |
+| Codex | `codex` | `.codex/config.toml` |
+| OpenCode | `opencode` | `opencode.json` |
+| Gemini CLI | `gemini-cli` (`gemini`) | `.gemini/settings.json` |
+| Antigravity | `antigravity` | `~/.gemini/config/mcp_config.json` |
+| Windsurf | `windsurf` | `~/.codeium/windsurf/mcp_config.json` |
+| Cline | `cline` | `~/.cline/data/settings/cline_mcp_settings.json` |
+| Kiro | `kiro` | `~/.kiro/settings/mcp.json` |
+| Zed | `zed` | `~/.config/zed/settings.json` |
+
 Without `--client`, it detects clients in the current or home directory. It
 preserves existing servers and settings, and fails closed on symlinks or
-malformed config files. For Gemini CLI or any other MCP-compatible client,
-point the client at `https://logbrew.co/mcp` or run `logbrew mcp serve`.
+malformed config files. For any other MCP-compatible client, point the client
+at `https://logbrew.co/mcp` or run `logbrew mcp serve`.
 
 ### Connect an AI agent without a second sign-in
 

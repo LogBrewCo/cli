@@ -12,7 +12,7 @@ use super::{
     is_issue_status_action_alias, is_project_help_alias, is_setup_alias, is_status_help_alias,
     is_watch_command_alias, unknown_command, unknown_flag, unknown_resource,
 };
-use crate::ids::{infer_explain_target, is_issue_id, is_pasted_detail_id, is_trace_id};
+use crate::ids::{infer_explain_target, is_issue_id, is_pasted_detail_id, is_trace_id, is_uuid};
 use crate::{CliError, Command, HelpTopic, auth_namespace};
 
 /// Valid live watch subresource names and aliases for help routing.
@@ -23,6 +23,21 @@ const WATCH_HELP_RESOURCES: &[&str] = &[
 /// Valid explain subresource names and aliases for help routing.
 const EXPLAIN_HELP_RESOURCES: &[&str] = &[
     "issue", "log", "action", "trace", "span", "release", "metric", "metrics",
+];
+
+/// Valid `issues` triage, ownership, and rule subcommands for help routing.
+const ISSUE_SUBCOMMAND_HELP_ACTIONS: &[&str] = &[
+    "archive",
+    "resolve",
+    "reopen",
+    "priority",
+    "assign",
+    "unassign",
+    "assignees",
+    "owners",
+    "activity",
+    "ownership",
+    "rule",
 ];
 
 /// Parses `help`.
@@ -104,6 +119,8 @@ pub(super) fn help_topic(head: &str, tail: &[String]) -> Result<HelpTopic, CliEr
         }
         alias if is_project_help_alias(alias) => Ok(project_help_topic(positionals.as_slice())),
         "usage" => Ok(HelpTopic::Usage),
+        "billing" => billing_help_topic(positionals.as_slice()),
+        "inbox" => inbox_help_topic(positionals.as_slice()),
         "local" => help_topic_without_positionals(HelpTopic::Local, positionals.as_slice()),
         "mcp" => Ok(HelpTopic::Mcp),
         "operations" => Ok(HelpTopic::Operations),
@@ -121,7 +138,7 @@ pub(super) fn help_topic(head: &str, tail: &[String]) -> Result<HelpTopic, CliEr
         }
         "logs" => log_list_help_topic(positionals.as_slice()),
         alias if is_log_search_shortcut(alias) => log_search_help_topic(positionals.as_slice()),
-        "issues" => issue_alias_help_topic(positionals.as_slice()),
+        "issues" => issues_help_topic(positionals.as_slice()),
         "errors" | "error" | "exceptions" | "exception" => {
             issue_alias_help_topic(positionals.as_slice())
         }
@@ -181,6 +198,9 @@ pub(super) fn command_shaped_help_topic(head: &str, tail: &[String]) -> Option<H
         "trace" | "span" => trace_command_shaped_help_topic(positionals.as_slice()),
         "traces" | "spans" => trace_collection_command_shaped_help_topic(positionals.as_slice()),
         "issue" => issue_command_shaped_help_topic(positionals.as_slice()),
+        "billing" => billing_help_topic(positionals.as_slice()).ok(),
+        "inbox" => inbox_help_topic(positionals.as_slice()).ok(),
+        "issues" => issues_command_shaped_help_topic(positionals.as_slice()),
         alias if is_issue_collection_alias(alias) => {
             issue_alias_command_shaped_help_topic(positionals.as_slice())
         }
@@ -349,6 +369,51 @@ fn issue_alias_command_shaped_help_topic(positionals: &[&str]) -> Option<HelpTop
     }
 }
 
+/// Resolves help for `issues` subcommands and read shortcuts.
+fn issues_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
+    match args {
+        ["ownership"] | ["ownership", "set"] => Ok(HelpTopic::Set),
+        ["ownership", "set", extra, ..] => Err(unexpected_help_argument(extra)),
+        [action] if ISSUE_SUBCOMMAND_HELP_ACTIONS.contains(action) => Ok(HelpTopic::Set),
+        [action, extra, ..] if ISSUE_SUBCOMMAND_HELP_ACTIONS.contains(action) => {
+            Err(unexpected_help_argument(extra))
+        }
+        _ => issue_alias_help_topic(args),
+    }
+}
+
+/// Resolves command-shaped help for `issues` subcommands and read shortcuts.
+fn issues_command_shaped_help_topic(positionals: &[&str]) -> Option<HelpTopic> {
+    match positionals {
+        ["ownership"] | ["ownership", "set"] => Some(HelpTopic::Set),
+        ["ownership", ..] => None,
+        [action] | [action, _] if ISSUE_SUBCOMMAND_HELP_ACTIONS.contains(action) => {
+            Some(HelpTopic::Set)
+        }
+        _ => issue_alias_command_shaped_help_topic(positionals),
+    }
+}
+
+/// Resolves help for `billing` commands.
+fn billing_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
+    match args {
+        [] | ["upgrade"] | ["upgrade", "pro" | "business"] | ["portal"] => Ok(HelpTopic::Billing),
+        ["upgrade", "pro" | "business", extra, ..] => Err(unexpected_help_argument(extra)),
+        ["upgrade", extra, ..] => Err(unexpected_help_argument(extra)),
+        ["portal", extra, ..] => Err(unexpected_help_argument(extra)),
+        [extra, ..] => Err(unexpected_help_argument(extra)),
+    }
+}
+
+/// Resolves help for `inbox` commands.
+fn inbox_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
+    match args {
+        [] | ["read"] => Ok(HelpTopic::Inbox),
+        ["read", extra, ..] => Err(unexpected_help_argument(extra)),
+        [extra, ..] => Err(unexpected_help_argument(extra)),
+    }
+}
+
 /// Resolves issue/error help, allowing one status shortcut word.
 fn issue_alias_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
     issue_help_topic(args, HelpTopic::ReadIssues)
@@ -409,16 +474,22 @@ const fn action_alias_command_shaped_help_topic(positionals: &[&str]) -> Option<
     single_optional_positional_command_help_topic(positionals, HelpTopic::ReadActions)
 }
 
-/// Resolves log help, allowing executable natural log level/search positionals.
+/// Resolves log help, allowing executable natural log level/search positionals and `logs rule`.
 fn log_list_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
+    if matches!(args, ["rule"]) || matches!(args, ["rule", id] if is_uuid(id)) {
+        return Ok(HelpTopic::Set);
+    }
     if let Some(argument) = invalid_log_list_help_positional(args) {
         return Err(unexpected_help_argument(argument));
     }
     Ok(HelpTopic::ReadLogs)
 }
 
-/// Resolves command-shaped log help for copied natural log commands.
+/// Resolves command-shaped log help for copied natural log commands and `logs rule`.
 fn log_list_command_shaped_help_topic(positionals: &[&str]) -> Option<HelpTopic> {
+    if matches!(positionals, ["rule"]) || matches!(positionals, ["rule", id] if is_uuid(id)) {
+        return Some(HelpTopic::Set);
+    }
     invalid_log_list_help_positional(positionals)
         .is_none()
         .then_some(HelpTopic::ReadLogs)
@@ -574,6 +645,8 @@ fn explicit_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
         }
         [topic, tail @ ..] if is_project_help_alias(topic) => Ok(project_help_topic(tail)),
         ["usage", tail @ ..] => help_topic_without_positionals(HelpTopic::Usage, tail),
+        ["billing", tail @ ..] => billing_help_topic(tail),
+        ["inbox", tail @ ..] => inbox_help_topic(tail),
         ["local", tail @ ..] => help_topic_without_positionals(HelpTopic::Local, tail),
         ["mcp", ..] => Ok(HelpTopic::Mcp),
         ["operations", ..] => Ok(HelpTopic::Operations),
@@ -590,7 +663,7 @@ fn explicit_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
         }
         ["logs", tail @ ..] => log_list_help_topic(tail),
         [topic, tail @ ..] if is_log_search_shortcut(topic) => log_search_help_topic(tail),
-        ["issues", tail @ ..] => issue_alias_help_topic(tail),
+        ["issues", tail @ ..] => issues_help_topic(tail),
         ["errors" | "error" | "exceptions" | "exception", tail @ ..] => {
             issue_alias_help_topic(tail)
         }

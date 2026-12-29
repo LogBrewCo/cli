@@ -22,6 +22,8 @@ pub const fn help_text(topic: HelpTopic) -> &'static str {
         HelpTopic::ProjectKeysList => PROJECT_KEYS_LIST_HELP,
         HelpTopic::ProjectKeysRevoke => PROJECT_KEYS_REVOKE_HELP,
         HelpTopic::Usage => USAGE_HELP,
+        HelpTopic::Billing => BILLING_HELP,
+        HelpTopic::Inbox => INBOX_HELP,
         HelpTopic::Mcp => MCP_HELP,
         HelpTopic::Local => LOCAL_HELP,
         HelpTopic::Operations => OPERATIONS_HELP,
@@ -80,6 +82,8 @@ Usage:
   logbrew projects archived [--json]
   logbrew projects restore <project_id> [--json]
   logbrew projects delete <project_id> --confirm <project_id> [--json]
+  logbrew projects setup <project_id> [--runtime <runtime>] [--source api|cli|sdk] \
+                         [--environment <environment>] [--json]
   logbrew usage [--json]
   logbrew local [--port <port>] [--json] [--quiet]
   logbrew mcp install [--client claude|cursor|vscode|codex|opencode|gemini-cli|antigravity|windsurf|cline|kiro|zed]... [--dry-run] [--yes] [--json]
@@ -435,9 +439,9 @@ Usage:
   logbrew projects archived [--json]
   logbrew projects restore <project_id> [--json]
   logbrew projects delete <project_id> --confirm <project_id> [--json]
-  logbrew setup --create-project [--json]
   logbrew projects setup <project_id> [--runtime <runtime>] [--source api|cli|sdk] \
-[--environment <environment>] [--json]
+                           [--environment <environment>] [--json]
+  logbrew setup --create-project [--json]
 
 Reads the authenticated active project catalog without mutating project state.
 Human output is bounded to project identity, setup status, and latest activity. JSON preserves the \
@@ -596,6 +600,33 @@ preserves the exact validated account-usage object for agents.
 The CLI does not calculate or persist usage/quota state from local files.
 Next: run logbrew usage to inspect current account usage.";
 
+/// Plan checkout and billing management help text.
+const BILLING_HELP: &str = "\
+Usage:
+  logbrew billing upgrade pro [--json]
+  logbrew billing upgrade business [--json]
+  logbrew billing portal [--json]
+
+Requests a short-lived Stripe checkout link for a paid plan, or a billing management link for an \
+account that already has a paid plan.
+Payment stays with the account owner; project ingest and read keys are refused.
+upgrade returns a checkout link for Pro or Business.
+portal returns a billing management link to change plans, update payment methods, or download \
+invoices.
+Next: open the returned link in a browser, then run logbrew usage to confirm the plan.";
+
+/// Issue assignment inbox help text.
+const INBOX_HELP: &str = "\
+Usage:
+  logbrew inbox [--limit <1-200>] [--cursor-time <time> --cursor-id <id>] [--json]
+  logbrew inbox read [--json]
+
+Lists issue notifications assigned to you or your teams, newest first.
+inbox read marks all current notifications read.
+Use --limit (1 to 200) and the paired --cursor-time and --cursor-id from next_cursor to page \
+through older notifications.
+Next: run logbrew inbox to inspect assigned issues, or logbrew inbox read to mark them read.";
+
 /// Operations view help text.
 const OPERATIONS_HELP: &str = "\
 Usage:
@@ -711,6 +742,7 @@ Usage:
   logbrew logs checkout failed [--severity error] [--release <release>] [--environment \
                               production] [--json]
   logbrew logs error checkout failed [--release <release>] [--environment production] [--json]
+  logbrew logs rule <log_id> <source|info|warning|error|critical> [--ignore] [--json]
 
 Reads structured logs. Severity values are info, warning, error, and critical.
 Legacy severity aliases are accepted on input and normalized.
@@ -748,12 +780,30 @@ Usage:
   logbrew open issue [--release <release>] [--environment production] [--json]
   logbrew last 5 open issues [--json]
   logbrew errors closed [--release <release>] [--environment production] [--json]
+  logbrew issues archive|resolve|reopen <issue_id>... [--project <project_id>] [--json]
+  logbrew issues archive <issue_id>... [--until escalating | --for <duration> | --events <count> \
+                                | --users <count>] [--project <project_id>] [--json]
+  logbrew issues priority <high|medium|low> <issue_id>... [--project <project_id>] [--json]
+  logbrew issues assign <user_id|me|team:<team_id>> <issue_id>... [--project <project_id>] [--json]
+  logbrew issues unassign <issue_id>... [--project <project_id>] [--json]
+  logbrew issues assignees --project <project_id> [--json]
+  logbrew issues owners <issue_id> [--json]
+  logbrew issues activity <issue_id> [--limit <1-200>] [--cursor-time <time> --cursor-id <id>] \
+                                [--json]
+  logbrew issues ownership --project <project_id> [--json]
+  logbrew issues ownership set --project <project_id> [--rules <file>] [--codeowners <file>] \
+                                [--json]
+  logbrew issues rule <issue_id> <source|info|warning|error|critical> [--json]
 
 Reads grouped issues across releases and environments.
 Status accepts unresolved/open, resolved/closed, or archived/ignored, case-insensitively.
-Severity accepts info, warning, error, or critical, case-insensitively; --level is also accepted.
+Severity accepts info, warning, error, or critical, case-insensitively; legacy aliases (trace, \
+                                debug, warn, err, fatal) are normalized and --level is also \
+                                accepted.
 Priority accepts high, medium, or low.
 Assignee accepts me, none for unassigned issues, or a user ID.
+Run logbrew issues <subcommand> --help or logbrew set --help for triage, ownership, and rule \
+                                details.
 Issue shortcuts accept status words, such as logbrew issues open, logbrew issue open, logbrew open \
                                 issues, logbrew open issue, or logbrew errors closed.
 Recency issue shortcuts can include status and count, such as logbrew last 5 open issues.
@@ -923,7 +973,7 @@ Metric explanations preserve gauge/counter/histogram semantics, compare the imme
                             equal window, expose the latest privacy-bounded raw sample with SDK, runtime context, \
                             structured metadata, exact trace/span links when captured, and nearby completed deployments, \
                             and never claim that an observed change or deployment proves an anomaly or root cause.
-Issue explanations use the same schema-version-10 request, grouping, occurrence, lifecycle, exception, source-locator, impact, \
+Issue explanations use the same schema-version-18 request, grouping, occurrence, lifecycle, exception, source-locator, impact, \
                             correlation, and evidence contract as logbrew investigate issue. The default is the \
                             backend-recommended context-rich occurrence; --occurrence selects another retained event.
 Metric explanations preserve gauge, delta-counter, histogram, and cumulative-stream semantics; \
@@ -1233,7 +1283,7 @@ Usage:
   logbrew investigate issue <issue_id> verify --baseline-occurrence <occurrence_id> \
                          --candidate-deployment <deployment_id> [--json]
 
-Reads one schema-version-17 bounded issue investigation with deterministic grouping, exact preceding-deployment and customer-source locator evidence, in-app frame links to the deployed source, ranked suspect commits from the deploy range where the issue first appeared or regressed, and privacy-bounded request evidence, plus explicit selected, first, latest, and \
+Reads one schema-version-18 bounded issue investigation with deterministic grouping, exact preceding-deployment and customer-source locator evidence, in-app frame links to the deployed source, ranked suspect commits from the deploy range where the issue first appeared or regressed, and privacy-bounded request evidence, plus explicit selected, first, latest, and \
 recommended occurrence receipts; parent-first runtime exception evidence with per-node message and \
 stack capture states, frames, breadcrumbs with HTTP method, URL, and status and route changes, \
 typed runtime context, honest \
@@ -1246,7 +1296,7 @@ The default is the bounded context-rich recommendation. --occurrence accepts fir
 recommended, or an exact retained occurrence UUID copied from a previous occurrence receipt.
 The command is read-only and uses the same contract as logbrew explain issue.
 Human output is bounded and marks application telemetry as untrusted evidence. JSON emits the exact \
-validated schema-version-17 response for AI agents.
+validated schema-version-18 response for AI agents.
 The verify form compares the exact failing occurrence with one successful candidate deployment. It \
 returns schema-version-1 recurrence and candidate-trace evidence, never treats bounded absence as \
 proof, and gives a stable next action for recurrence, observation, traffic, or unavailable evidence.";

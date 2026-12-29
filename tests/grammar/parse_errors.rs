@@ -367,6 +367,12 @@ fn keeps_earlier_flag_errors_before_later_unsupported_filter() -> TestResult {
             "use one of unresolved/open, resolved/closed, archived/ignored",
         ),
         (
+            "logs --project not-a-uuid --status unresolved --json",
+            "invalid_project_id",
+            "invalid project id",
+            "use --project with a project UUID from logbrew projects",
+        ),
+        (
             "logs --json --json --status unresolved",
             "duplicate_flag",
             "duplicate flag: --json",
@@ -776,6 +782,91 @@ fn rejects_list_filters_that_target_cannot_apply() -> TestResult {
         ),
     ] {
         assert_json_error(args, "unsupported_flag", message, next)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn built_binary_validates_read_project_uuid_and_severity_before_auth() -> TestResult {
+    for (args, expected_error, expected_next) in [
+        (
+            &[
+                "read",
+                "issues",
+                "--status",
+                "open",
+                "--project",
+                "not-a-uuid",
+                "--json",
+            ][..],
+            "invalid_project_id",
+            "use --project with a project UUID from logbrew projects",
+        ),
+        (
+            &["read", "logs", "--project", "hostile-secret", "--json"][..],
+            "invalid_project_id",
+            "use --project with a project UUID from logbrew projects",
+        ),
+        (
+            &["read", "actions", "--project-id=not-a-uuid", "--json"][..],
+            "invalid_project_id",
+            "use --project with a project UUID from logbrew projects",
+        ),
+        (
+            &["read", "releases", "--project", "not-a-uuid", "--json"][..],
+            "invalid_project_id",
+            "use --project with a project UUID from logbrew projects",
+        ),
+        (
+            &["read", "metrics", "--project", "not-a-uuid", "--json"][..],
+            "invalid_project_id",
+            "use --project with a project UUID from logbrew projects",
+        ),
+        (
+            &["read", "traces", "--project", "not-a-uuid", "--json"][..],
+            "invalid_project_id",
+            "use --project with a project UUID from logbrew projects",
+        ),
+        (
+            &[
+                "read",
+                "trace",
+                "4bf92f3577b34da6a3ce929d0e0e4736",
+                "--project",
+                "not-a-uuid",
+                "--json",
+            ][..],
+            "invalid_project_id",
+            "use --project with a project UUID from logbrew projects",
+        ),
+        (
+            &["read", "issues", "--severity", "bogus", "--json"][..],
+            "unknown_log_level",
+            "use one of info, warning, error, critical",
+        ),
+    ] {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_logbrew"))
+            .env_clear()
+            .env("LOGBREW_API_URL", "http://127.0.0.1:1")
+            .args(args)
+            .output()?;
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{args:?} must fail fast with exit code 2 before auth, got {:?}, stderr: {}",
+            output.status.code(),
+            String::from_utf8_lossy(output.stderr.as_slice())
+        );
+        assert!(output.stdout.is_empty(), "{args:?} wrote to stdout");
+        let stderr = String::from_utf8(output.stderr)?;
+        assert!(
+            !stderr.contains("hostile-secret"),
+            "{args:?} echoed hostile input: {stderr}"
+        );
+        let body: serde_json::Value = serde_json::from_str(stderr.as_str())?;
+        assert_eq!(body["ok"], false, "{args:?}");
+        assert_eq!(body["error"], expected_error, "{args:?}");
+        assert_eq!(body["next"], expected_next, "{args:?}");
     }
     Ok(())
 }
