@@ -161,6 +161,7 @@ logbrew projects repositories --json
 logbrew projects repositories discover --provider github --repository <repository_id> --json
 logbrew logs --release checkout@1 --environment production
 logbrew issues open --json
+logbrew read issues --severity error --json
 logbrew explain issue issue_123
 logbrew deploy ci-run-42 --project <project_id> --release checkout@1 --environment production --service checkout-api --status succeeded --started-at 2026-08-10T12:00:00Z --finished-at 2026-08-10T12:02:00Z --json
 logbrew explain release checkout@1 --project <project_id> --environment production --service checkout-api
@@ -171,6 +172,12 @@ logbrew local
 
 Run `logbrew examples` for a compact first-run, troubleshooting, live watch, and
 agent JSON workflow guide.
+
+Filter grouped issues by severity with
+`logbrew read issues --severity <info|warning|error|critical>`, or with an
+issue shortcut such as `logbrew issues open --severity critical --json`. Pass
+one case-insensitive value: `info`, `warning`, `error`, or `critical`. You can
+also pass `--level` as an alias for `--severity`.
 
 The default API URL is `https://api.logbrew.co`. Override it with
 `LOGBREW_API_URL` when testing against another LogBrew API.
