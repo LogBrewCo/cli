@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>logbrew-cli</id>
-    <version>0.1.100</version>
+    <version>0.1.104</version>
     <title>LogBrew CLI</title>
     <authors>LogBrew</authors>
     <owners>LogBrew</owners>
@@ -20,7 +20,7 @@
     <description>The logbrew command sets up the LogBrew SDK in your project with one command, then lets you read errors, stack traces, logs, distributed traces, metrics, and product analytics from the terminal. Run logbrew local to inspect SDK and OpenTelemetry OTLP telemetry without an account, or logbrew mcp serve to connect any AI coding agent (hosted MCP at https://logbrew.co/mcp, overview at https://logbrew.co/en/mcp-server). Add --json to any command for stable script and agent output.
 
 LogBrew combines error tracking, logs, distributed tracing, metrics, OpenTelemetry (OTLP), and product analytics with a generous free tier, no card needed. See https://logbrew.co.</description>
-    <releaseNotes>https://github.com/LogBrewCo/cli/releases/tag/v0.1.100</releaseNotes>
+    <releaseNotes>https://github.com/LogBrewCo/cli/releases/tag/v0.1.104</releaseNotes>
   </metadata>
   <files>
     <file src="tools\**" target="tools" />
