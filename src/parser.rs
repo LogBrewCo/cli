@@ -606,13 +606,9 @@ fn parse_mcp_install(args: &[String], agent: bool) -> Result<Command, CliError> 
     }
 
     if agent && !yes && !dry_run {
-        let mut next = String::from("run logbrew mcp install");
-        for client in clients {
-            next.push_str(" --client ");
-            next.push_str(client.id());
-        }
-        next.push_str(" --yes");
-        return Err(CliError::ConfirmationRequired { next });
+        return Err(CliError::ConfirmationRequired {
+            next: crate::mcp_install::confirmation_command(&clients),
+        });
     }
     Ok(Command::McpInstall {
         options: crate::McpInstallOptions {

@@ -465,6 +465,15 @@ fn plan_clients(
 
 /// Plans the config file update for one client.
 fn plan_one(root: &Path, client: McpInstallClient) -> McpClientPlan {
+    if check_no_symlinks(root, client.relative_config_path()).is_none() {
+        return McpClientPlan {
+            client,
+            outcome: McpPlanOutcome::Manual(format!(
+                "Replace symlink at {} with a regular file, then add {HOSTED_MCP_URL}.",
+                client.config_path()
+            )),
+        };
+    }
     let outcome = match client.format() {
         ConfigFormat::Json { key, entry } => plan_json(
             root,
@@ -554,9 +563,9 @@ enum MergeResult {
 }
 
 /// Safely merges `"logbrew": <entry>` into `before` under top-level `key`, preserving all
-/// existing keys and other MCP servers.
+/// existing keys, JSONC comments, and other MCP servers.
 fn merge_json(before: &str, key: &str, entry: &str) -> MergeResult {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(before) else {
+    let Some(value) = parse_jsonc(before) else {
         return MergeResult::Unsupported;
     };
     let Some(root) = value.as_object() else {
@@ -583,9 +592,11 @@ fn merge_json(before: &str, key: &str, entry: &str) -> MergeResult {
         drop(servers_mut.insert(String::from("logbrew"), entry_value));
 
         let quoted = format!("\"{key}\"");
-        let surgical = before
-            .find(quoted.as_str())
-            .and_then(|start| before[start..].find('{').map(|offset| start + offset + 1))
+        let surgical = find_jsonc_token(before, quoted.as_str())
+            .and_then(|start| {
+                let tail = &before[start + quoted.len()..];
+                find_jsonc_token(tail, "{").map(|offset| start + quoted.len() + offset + 1)
+            })
             .map(|open| {
                 let separator = if servers.is_empty() { "" } else { "," };
                 format!(
@@ -611,7 +622,7 @@ fn merge_json(before: &str, key: &str, entry: &str) -> MergeResult {
     };
     drop(root_mut.insert(key.to_owned(), serde_json::Value::Object(servers_map)));
 
-    let surgical = before.find('{').map(|open| {
+    let surgical = find_jsonc_token(before, "{").map(|open| {
         format!(
             "{}\n  \"{key}\": {{\n    \"logbrew\": {entry}\n  }},{}",
             &before[..=open],
@@ -625,14 +636,180 @@ fn merge_json(before: &str, key: &str, entry: &str) -> MergeResult {
 /// pretty-printed `expected`.
 fn finalize_json_merge(surgical: Option<String>, expected: &serde_json::Value) -> MergeResult {
     if let Some(candidate) = surgical
-        && serde_json::from_str::<serde_json::Value>(candidate.as_str())
-            .is_ok_and(|parsed| &parsed == expected)
+        && parse_jsonc(candidate.as_str()).is_some_and(|parsed| &parsed == expected)
     {
         return MergeResult::Updated(candidate);
     }
     serde_json::to_string_pretty(expected).map_or(MergeResult::Unsupported, |pretty| {
         MergeResult::Updated(format!("{pretty}\n"))
     })
+}
+
+/// Parses strict JSON or JSONC (line/block comments and trailing commas).
+fn parse_jsonc(input: &str) -> Option<serde_json::Value> {
+    if let Ok(value) = serde_json::from_str::<serde_json::Value>(input) {
+        return Some(value);
+    }
+    let stripped = strip_jsonc(input)?;
+    serde_json::from_str::<serde_json::Value>(stripped.as_str()).ok()
+}
+
+/// Advances past a `//` or `/* ... */` JSONC comment starting at `bytes[i]`.
+///
+/// Returns `Ok(None)` when `bytes[i..]` does not start a comment, `Ok(Some(next))` when a
+/// complete comment was skipped (preserving any embedded newlines in `newlines`), or `Err(())`
+/// on an unclosed block comment.
+fn skip_jsonc_comment(
+    bytes: &[u8],
+    i: usize,
+    newlines: Option<&mut Vec<u8>>,
+) -> Result<Option<usize>, ()> {
+    if bytes.get(i) != Some(&b'/') {
+        return Ok(None);
+    }
+    if bytes.get(i + 1) == Some(&b'/') {
+        let mut next = i + 2;
+        while next < bytes.len() && bytes[next] != b'\n' {
+            next += 1;
+        }
+        return Ok(Some(next));
+    }
+    if bytes.get(i + 1) == Some(&b'*') {
+        let mut next = i + 2;
+        let mut out = newlines;
+        while next + 1 < bytes.len() {
+            if bytes[next] == b'*' && bytes[next + 1] == b'/' {
+                return Ok(Some(next + 2));
+            }
+            if bytes[next] == b'\n'
+                && let Some(buf) = out.as_deref_mut()
+            {
+                buf.push(b'\n');
+            }
+            next += 1;
+        }
+        return Err(());
+    }
+    Ok(None)
+}
+
+/// Strips JSONC comments (`//`, `/* */`) and trailing commas outside string literals.
+///
+/// Returns `None` on unclosed block comments so malformed configs fail closed.
+fn strip_jsonc(input: &str) -> Option<String> {
+    let bytes = input.as_bytes();
+    let mut no_comments = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+    while i < bytes.len() {
+        let byte = bytes[i];
+        if in_string {
+            no_comments.push(byte);
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+            i += 1;
+            continue;
+        }
+        if byte == b'"' {
+            in_string = true;
+            no_comments.push(byte);
+            i += 1;
+            continue;
+        }
+        if let Some(next) = skip_jsonc_comment(bytes, i, Some(&mut no_comments)).ok()? {
+            i = next;
+            continue;
+        }
+        no_comments.push(byte);
+        i += 1;
+    }
+
+    let mut clean = Vec::with_capacity(no_comments.len());
+    let mut j = 0;
+    let mut in_str = false;
+    let mut esc = false;
+    let mut last_sig: Option<u8> = None;
+    while j < no_comments.len() {
+        let byte = no_comments[j];
+        if in_str {
+            clean.push(byte);
+            if esc {
+                esc = false;
+            } else if byte == b'\\' {
+                esc = true;
+            } else if byte == b'"' {
+                in_str = false;
+                last_sig = Some(b'"');
+            }
+            j += 1;
+            continue;
+        }
+        if byte == b'"' {
+            in_str = true;
+            clean.push(byte);
+            j += 1;
+            continue;
+        }
+        if byte == b','
+            && !matches!(last_sig, None | Some(b'{' | b'[' | b','))
+            && no_comments[j + 1..]
+                .iter()
+                .find(|next| !next.is_ascii_whitespace())
+                .is_some_and(|next| matches!(*next, b'}' | b']'))
+        {
+            j += 1;
+            continue;
+        }
+        if !byte.is_ascii_whitespace() {
+            last_sig = Some(byte);
+        }
+        clean.push(byte);
+        j += 1;
+    }
+    String::from_utf8(clean).ok()
+}
+
+/// Finds the byte index of the first `needle` outside JSONC comments.
+fn find_jsonc_token(input: &str, needle: &str) -> Option<usize> {
+    let bytes = input.as_bytes();
+    let needle_bytes = needle.as_bytes();
+    let mut i = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+    while i < bytes.len() {
+        if !in_string && bytes[i..].starts_with(needle_bytes) {
+            return Some(i);
+        }
+        let byte = bytes[i];
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+            i += 1;
+            continue;
+        }
+        if byte == b'"' {
+            in_string = true;
+            i += 1;
+            continue;
+        }
+        if let Some(next) = skip_jsonc_comment(bytes, i, None).ok()? {
+            i = next;
+            continue;
+        }
+        i += 1;
+    }
+    None
 }
 
 /// Structural classification of an existing Codex `config.toml` file.
@@ -977,6 +1154,17 @@ pub(crate) fn execute_interactive<R: BufRead, W: Write>(
     run(env, options, false, Some(input), output)
 }
 
+/// Builds the confirmed `logbrew mcp install ... --yes` retry command.
+pub(crate) fn confirmation_command(clients: &[McpInstallClient]) -> String {
+    let mut next = String::from("run logbrew mcp install");
+    for client in clients {
+        next.push_str(" --client ");
+        next.push_str(client.id());
+    }
+    next.push_str(" --yes");
+    next
+}
+
 /// Shared execution body for `logbrew mcp install`.
 fn run<R: BufRead, W: Write>(
     env: &CliEnvironment,
@@ -990,17 +1178,6 @@ fn run<R: BufRead, W: Write>(
     let plans = plan_clients(dir, home, options.clients.as_slice())?;
     if plans.is_empty() {
         return write_no_clients(options.dry_run, json, output);
-    }
-
-    // Fail closed across all targeted clients before writing any file.
-    for plan in &plans {
-        let root = target_root(plan.client, dir, home)?;
-        if check_no_symlinks(root, plan.client.relative_config_path()).is_none() {
-            return Err(unsafe_file());
-        }
-        if matches!(plan.outcome, McpPlanOutcome::Manual(_)) {
-            return Err(malformed_config());
-        }
     }
 
     let edits = plans
@@ -1017,25 +1194,38 @@ fn run<R: BufRead, W: Write>(
         return write_report(&plans, &edits, true, json, output);
     }
 
-    if !options.yes
-        && !json
-        && !edits.is_empty()
-        && let Some(input) = input
-    {
-        writeln!(
-            output,
-            "LogBrew MCP install\nServer: {HOSTED_MCP_URL}\nChanges:"
-        )?;
-        for (client, before, after) in &edits {
+    // Fail closed across all targeted clients before writing any file.
+    for plan in &plans {
+        let root = target_root(plan.client, dir, home)?;
+        if check_no_symlinks(root, plan.client.relative_config_path()).is_none() {
+            return Err(unsafe_file(plan.client));
+        }
+        if matches!(plan.outcome, McpPlanOutcome::Manual(_)) {
+            return Err(malformed_config(plan.client));
+        }
+    }
+
+    if !options.yes && !edits.is_empty() {
+        if !json && let Some(input) = input {
             writeln!(
                 output,
-                "{}",
-                unified_diff(client.config_path(), *before, after, 2).trim_end()
+                "LogBrew MCP install\nServer: {HOSTED_MCP_URL}\nChanges:"
             )?;
-        }
-        if !confirm_apply(input, output)? {
-            writeln!(output, "No changes made.")?;
-            return Ok(());
+            for (client, before, after) in &edits {
+                writeln!(
+                    output,
+                    "{}",
+                    unified_diff(client.config_path(), *before, after, 2).trim_end()
+                )?;
+            }
+            if !confirm_apply(input, output)? {
+                writeln!(output, "No changes made.")?;
+                return Ok(());
+            }
+        } else {
+            return Err(RuntimeError::Cli(crate::CliError::ConfirmationRequired {
+                next: confirmation_command(&options.clients),
+            }));
         }
     }
 
@@ -1043,8 +1233,8 @@ fn run<R: BufRead, W: Write>(
         let root = target_root(*client, dir, home)?;
         write_atomic_checked(root, client.relative_config_path(), *before, after, false).map_err(
             |error| match error {
-                CheckedWriteError::Symlink => unsafe_file(),
-                CheckedWriteError::Changed => file_changed(),
+                CheckedWriteError::Symlink => unsafe_file(*client),
+                CheckedWriteError::Changed => file_changed(*client),
                 CheckedWriteError::Io(io_error) => RuntimeError::Io(io_error),
             },
         )?;
@@ -1088,13 +1278,19 @@ fn write_report<W: Write>(
     json: bool,
     output: &mut W,
 ) -> Result<(), RuntimeError> {
-    let status = match (dry_run, edits.is_empty()) {
-        (_, true) => "present",
-        (true, false) => "planned",
-        (false, false) => "installed",
+    let has_manual = plans
+        .iter()
+        .any(|plan| matches!(plan.outcome, McpPlanOutcome::Manual(_)));
+    let status = match (dry_run, edits.is_empty(), has_manual) {
+        (_, true, true) => "manual",
+        (_, true, false) => "present",
+        (true, false, _) => "planned",
+        (false, false, _) => "installed",
     };
     let next = if dry_run && !edits.is_empty() {
-        "rerun without --dry-run to write these MCP config files"
+        "rerun with --yes (without --dry-run) to write these MCP config files"
+    } else if has_manual {
+        "fix the manual MCP config files listed above or add https://logbrew.co/mcp manually, then rerun logbrew mcp install"
     } else {
         "open your AI client to authorize and connect to https://logbrew.co/mcp"
     };
@@ -1102,21 +1298,34 @@ fn write_report<W: Write>(
     if json {
         let clients = plans
             .iter()
-            .map(|plan| {
-                let action = match &plan.outcome {
-                    McpPlanOutcome::Present => "present",
-                    McpPlanOutcome::Edit { before: None, .. } => "create",
-                    McpPlanOutcome::Edit {
-                        before: Some(_), ..
-                    } => "update",
-                    McpPlanOutcome::Manual(_) => "manual",
-                };
-                serde_json::json!({
+            .map(|plan| match &plan.outcome {
+                McpPlanOutcome::Manual(instructions) => serde_json::json!({
                     "id": plan.client.id(),
                     "name": plan.client.display_name(),
                     "config": plan.client.config_path(),
-                    "action": action,
-                })
+                    "action": "manual",
+                    "instructions": instructions,
+                }),
+                McpPlanOutcome::Present => serde_json::json!({
+                    "id": plan.client.id(),
+                    "name": plan.client.display_name(),
+                    "config": plan.client.config_path(),
+                    "action": "present",
+                }),
+                McpPlanOutcome::Edit { before: None, .. } => serde_json::json!({
+                    "id": plan.client.id(),
+                    "name": plan.client.display_name(),
+                    "config": plan.client.config_path(),
+                    "action": "create",
+                }),
+                McpPlanOutcome::Edit {
+                    before: Some(_), ..
+                } => serde_json::json!({
+                    "id": plan.client.id(),
+                    "name": plan.client.display_name(),
+                    "config": plan.client.config_path(),
+                    "action": "update",
+                }),
             })
             .collect::<Vec<_>>();
         let files = edits
@@ -1147,30 +1356,38 @@ fn write_report<W: Write>(
         writeln!(output, "Mode: dry-run\nNo files changed.")?;
     }
     for plan in plans {
-        let label = match (&plan.outcome, dry_run) {
-            (McpPlanOutcome::Present, _) => "already configured",
-            (McpPlanOutcome::Edit { before: None, .. }, true) => "would create",
-            (
-                McpPlanOutcome::Edit {
-                    before: Some(_), ..
-                },
-                true,
-            ) => "would update",
-            (McpPlanOutcome::Edit { before: None, .. }, false) => "created",
-            (
-                McpPlanOutcome::Edit {
-                    before: Some(_), ..
-                },
-                false,
-            ) => "updated",
-            (McpPlanOutcome::Manual(_), _) => "manual",
-        };
-        writeln!(
-            output,
-            "- {}: {} ({label})",
-            plan.client.display_name(),
-            plan.client.config_path()
-        )?;
+        match &plan.outcome {
+            McpPlanOutcome::Manual(instructions) => {
+                writeln!(
+                    output,
+                    "- {}: {} (manual: {instructions})",
+                    plan.client.display_name(),
+                    plan.client.config_path()
+                )?;
+            }
+            McpPlanOutcome::Present => {
+                writeln!(
+                    output,
+                    "- {}: {} (already configured)",
+                    plan.client.display_name(),
+                    plan.client.config_path()
+                )?;
+            }
+            McpPlanOutcome::Edit { before, .. } => {
+                let label = match (before.is_some(), dry_run) {
+                    (false, true) => "would create",
+                    (true, true) => "would update",
+                    (false, false) => "created",
+                    (true, false) => "updated",
+                };
+                writeln!(
+                    output,
+                    "- {}: {} ({label})",
+                    plan.client.display_name(),
+                    plan.client.config_path()
+                )?;
+            }
+        }
     }
     if dry_run && !edits.is_empty() {
         writeln!(output, "Changes:")?;
@@ -1202,25 +1419,43 @@ fn confirm_apply<R: BufRead, W: Write>(
 }
 
 /// A target path or parent directory is a symlink.
-const fn unsafe_file() -> RuntimeError {
-    RuntimeError::Unavailable {
-        message: "mcp install does not write through symlinks or unreadable files",
-        next: "replace the symlink with a regular file, then rerun logbrew mcp install",
+fn unsafe_file(client: McpInstallClient) -> RuntimeError {
+    RuntimeError::McpConfig {
+        message: format!(
+            "mcp install does not write through symlinks or unreadable files ({} at {})",
+            client.display_name(),
+            client.config_path()
+        ),
+        next: format!(
+            "replace the symlink at {} with a regular file, then rerun logbrew mcp install",
+            client.config_path()
+        ),
     }
 }
 
 /// An existing config file is malformed or uses an unsupported layout.
-const fn malformed_config() -> RuntimeError {
-    RuntimeError::Unavailable {
-        message: "an existing MCP config file could not be safely updated",
-        next: "fix the malformed config file or add https://logbrew.co/mcp manually, then rerun logbrew mcp install",
+fn malformed_config(client: McpInstallClient) -> RuntimeError {
+    RuntimeError::McpConfig {
+        message: format!(
+            "existing {} MCP config at {} could not be safely updated",
+            client.display_name(),
+            client.config_path()
+        ),
+        next: format!(
+            "fix {} or add {HOSTED_MCP_URL} manually, then rerun logbrew mcp install",
+            client.config_path()
+        ),
     }
 }
 
 /// A config file changed on disk between planning and writing.
-const fn file_changed() -> RuntimeError {
-    RuntimeError::Unavailable {
-        message: "an MCP config file changed while mcp install ran",
-        next: "rerun logbrew mcp install",
+fn file_changed(client: McpInstallClient) -> RuntimeError {
+    RuntimeError::McpConfig {
+        message: format!(
+            "{} MCP config at {} changed while mcp install ran",
+            client.display_name(),
+            client.config_path()
+        ),
+        next: String::from("rerun logbrew mcp install"),
     }
 }

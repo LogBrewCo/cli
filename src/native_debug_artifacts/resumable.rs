@@ -418,6 +418,7 @@ fn request_failure(error: RuntimeError) -> AttemptFailure {
         RuntimeError::Api { .. }
         | RuntimeError::Cli(_)
         | RuntimeError::Io(_)
+        | RuntimeError::McpConfig { .. }
         | RuntimeError::StatusUnavailable { .. }
         | RuntimeError::InvestigationResponseInvalid
         | RuntimeError::ExplainResponseInvalid

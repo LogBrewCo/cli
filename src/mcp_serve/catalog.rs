@@ -101,13 +101,13 @@ const OPERATIONS: &[(&str, &str, &str, &str)] = &[
     (
         "analytics.funnel.v2",
         "POST /api/telemetry/analytics/funnel?v=2",
-        "?:analysis_unit,breakdown_property,i:conversion_window_seconds,environment,*project_id,release,service_name,*since,*a:steps,until",
-        "Compute ordered conversion and drop-off across funnel steps for one project.",
+        "analysis_unit,breakdown_property,i:conversion_window_seconds,environment,*project_id,release,service_name,*since,*a:steps,until",
+        "Measure step conversion across ordered funnel steps for one project.",
     ),
     (
         "analytics.lifecycle.v3",
         "POST /api/telemetry/analytics/lifecycle?v=3",
-        "?:analysis_unit,environment,?:event,i:history_period_count,?:interval,*project_id,release,service_name,*since,until",
+        "analysis_unit,environment,o:event,i:history_period_count,interval,*project_id,release,service_name,*since,until",
         "Measure new, returning, resurrecting, and dormant user cohorts for one project.",
     ),
     (
@@ -119,7 +119,7 @@ const OPERATIONS: &[(&str, &str, &str, &str)] = &[
     (
         "analytics.paths.v2",
         "POST /api/telemetry/analytics/paths?v=2",
-        "*?:anchor,b:collapse_repeated,i:depth,*?:direction,environment,i:path_limit,*project_id,a:property_filters,release,service_name,*since,until",
+        "*o:anchor,b:collapse_repeated,i:depth,*direction,environment,i:path_limit,*project_id,a:property_filters,release,service_name,*since,until",
         "Explore user paths before or after a page view or action for one project.",
     ),
     (
@@ -131,13 +131,13 @@ const OPERATIONS: &[(&str, &str, &str, &str)] = &[
     (
         "analytics.retention.v4",
         "POST /api/telemetry/analytics/retention?v=4",
-        "?:analysis_unit,?:cohort_mode,environment,?:interval,i:interval_count,?:mode,*project_id,release,?:return_event,service_name,*since,?:start_event,until",
+        "analysis_unit,cohort_mode,environment,interval,i:interval_count,mode,*project_id,release,o:return_event,service_name,*since,o:start_event,until",
         "Measure cohort retention for users or sessions in one project.",
     ),
     (
         "analytics.segments.compare.v3",
         "POST /api/telemetry/analytics/segments/compare?v=3",
-        "?:analysis_unit,interval,*project_id,*a:segments,*since,*?:target,until",
+        "analysis_unit,interval,*project_id,*a:segments,*since,*o:target,until",
         "Compare conversion of one outcome across user or traffic segments.",
     ),
     (
@@ -161,7 +161,7 @@ const OPERATIONS: &[(&str, &str, &str, &str)] = &[
     (
         "issues.investigate.v18",
         "GET /api/telemetry/issues/{issue_id}/investigation?v=18",
-        "*issue_id,occurrence_id,?:selection",
+        "*issue_id,occurrence_id,selection",
         "Inspect one issue by issue_id with stack frames, exception chain, breadcrumbs, and linked telemetry.",
     ),
     (
@@ -288,7 +288,7 @@ const OPERATIONS: &[(&str, &str, &str, &str)] = &[
         "projects.test_event.send.v1",
         "POST- /api/projects/{project_id}/test-event",
         "ingest_key,*project_id",
-        "Send one test event to a project and read it back to verify setup.",
+        "Record one verification event in a project and read it back to confirm setup or an ingest key.",
     ),
     (
         "releases.investigate.v5",
@@ -388,6 +388,9 @@ pub(super) fn tool_name(id: &str) -> String {
 
 /// Derives a title-cased display label from a tool name.
 fn tool_title(tool: &str) -> String {
+    if tool == "projects_test_event_send" {
+        return String::from("Verify Project Setup");
+    }
     tool.split('_')
         .map(|word| {
             let mut chars = word.chars();
@@ -432,11 +435,32 @@ pub(super) fn find_by_id(id: &str) -> Option<OpMeta> {
     OPERATIONS.iter().find(|r| r.0 == id).map(parse_row)
 }
 
+/// Returns stable provenance metadata for this CLI build's static MCP catalog.
+pub(super) fn provenance() -> Value {
+    use sha2::Digest as _;
+    let mut hasher = sha2::Sha256::new();
+    for op in OPERATIONS.iter().map(parse_row) {
+        hasher.update(op.id.as_bytes());
+        hasher.update([0]);
+        hasher.update(op.summary.as_bytes());
+        hasher.update([0]);
+        hasher.update(input_schema(op).to_string().as_bytes());
+        hasher.update([0]);
+    }
+    let digest = hasher.finalize();
+    json!({ "definition_sha256": super::hex_encode(digest.as_slice()) })
+}
+
 /// Builds the JSON Schema `inputSchema` object for one operation.
 fn input_schema(op: OpMeta) -> Value {
     let (mut properties, mut required) = (Map::new(), Vec::new());
     for (name, kind, is_required) in params_of(op) {
-        let schema = kind.map_or_else(|| json!({}), |ty| json!({"type": ty}));
+        let mut schema = param_schema(op.id, name, kind);
+        if let Some(obj) = schema.as_object_mut()
+            && let Some(desc) = param_description(op.id, name)
+        {
+            drop(obj.insert(String::from("description"), json!(desc)));
+        }
         drop(properties.insert(name.to_owned(), schema));
         if is_required {
             required.push(Value::String(name.to_owned()));
@@ -452,6 +476,238 @@ fn input_schema(op: OpMeta) -> Value {
     Value::Object(root)
 }
 
+/// Shared classified product-event selector schema (`{kind, event_name}`).
+fn event_selector_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "event_name": { "type": "string", "description": "Route, screen, or action" },
+            "kind": {
+                "type": "string",
+                "enum": ["page_view", "screen_view", "interaction"],
+                "description": "Event kind"
+            }
+        },
+        "required": ["kind", "event_name"]
+    })
+}
+
+/// Shared analytics property filter schema (`{key, value}`).
+fn property_filter_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "key": { "type": "string", "description": "Standard or tag.*" },
+            "value": { "type": "string", "description": "Value" }
+        },
+        "required": ["key", "value"]
+    })
+}
+
+/// Shared analytics comparison segment schema (`{key, label, ...}`).
+fn segment_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "environment": { "type": "string", "description": "Environment" },
+            "key": { "type": "string", "description": "Segment key" },
+            "label": { "type": "string", "description": "Segment label" },
+            "property_filters": {
+                "type": "array",
+                "items": property_filter_schema(),
+                "description": "Up to 4 filters (AND)"
+            },
+            "release": { "type": "string", "description": "Release" },
+            "service_name": { "type": "string", "description": "Service" }
+        },
+        "required": ["key", "label"]
+    })
+}
+
+/// Issue archive reopen condition schema (`{until, duration, count}`).
+fn archive_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1_000_000,
+                "description": "Reopen event/user count"
+            },
+            "duration": { "type": "string", "description": "Duration for until=time (24h)" },
+            "until": {
+                "type": "string",
+                "enum": ["forever", "escalating", "time", "events", "users"],
+                "description": "Reopen trigger"
+            }
+        },
+        "required": ["until"]
+    })
+}
+
+/// Builds the parameter JSON Schema for `(op_id, name)`, preserving nested objects,
+/// array item schemas, and closed-set enums.
+fn param_schema(op_id: &str, name: &str, kind: Option<&str>) -> Value {
+    match (op_id, name) {
+        (_, "analysis_unit") => {
+            json!({ "type": "string", "enum": ["session", "identified_user", "anonymous_subject"] })
+        }
+        ("analytics.paths.v2", "direction") => {
+            json!({ "type": "string", "enum": ["following", "preceding"] })
+        }
+        ("analytics.lifecycle.v3" | "analytics.retention.v4", "interval") => {
+            json!({ "type": "string", "enum": ["hour", "day", "week", "thirty_day"] })
+        }
+        ("analytics.retention.v4", "cohort_mode") => {
+            json!({ "type": "string", "enum": ["first_in_range"] })
+        }
+        ("analytics.retention.v4", "mode") => {
+            json!({ "type": "string", "enum": ["return_on", "return_on_or_after"] })
+        }
+        ("issues.investigate.v18", "selection") => {
+            json!({ "type": "string", "enum": ["recommended", "first", "latest"] })
+        }
+        ("issues.set_priority.v1", "priority") => {
+            json!({ "type": "string", "enum": ["high", "medium", "low"] })
+        }
+        ("projects.create.v1", "source") => {
+            json!({ "type": "string", "enum": ["sdk", "api", "cli"] })
+        }
+        ("projects.keys.create.v1", "kind") => {
+            json!({ "type": "string", "enum": ["sdk", "browser", "server", "cli", "artifact", "read"] })
+        }
+        (_, "anchor" | "target" | "event" | "start_event" | "return_event") => {
+            event_selector_schema()
+        }
+        ("analytics.funnel.v2", "steps") => {
+            json!({ "type": "array", "items": event_selector_schema() })
+        }
+        ("analytics.paths.v2", "property_filters") => {
+            json!({ "type": "array", "items": property_filter_schema() })
+        }
+        ("analytics.segments.compare.v3", "segments") => {
+            json!({ "type": "array", "items": segment_schema() })
+        }
+        ("issues.archive.v1", "archive") => archive_schema(),
+        _ => kind.map_or_else(|| json!({}), |ty| json!({ "type": ty })),
+    }
+}
+
+/// Returns the concise parameter description matching the hosted MCP catalog.
+fn param_description(op_id: &str, name: &str) -> Option<&'static str> {
+    Some(match name {
+        "action_id" => "Action UUID",
+        "analysis_unit" => match op_id {
+            "analytics.lifecycle.v3" | "analytics.retention.v4" => {
+                "Subject (default identified_user)"
+            }
+            _ => "Unit (default session)",
+        },
+        "anchor" => "Anchor event",
+        "archive" => "Reopen rule (optional)",
+        "assignee" => match op_id {
+            "issues.assign.v1" => "me, user ID, team:<team_id>",
+            _ => "me, none, user ID, team:<id>, my_teams",
+        },
+        "attribute_filters" => "Up to 4 filters (JSON array)",
+        "breakdown_property" => "Split property (tag.utm_source)",
+        "cohort_mode" => "Cohort anchor",
+        "collapse_repeated" => "Collapse repeats",
+        "confirmation" => "Confirm token (5m TTL)",
+        "conversion_window_seconds" => "Max conversion seconds",
+        "cursor_environment" => "Cursor env",
+        "cursor_id" => "Cursor ID",
+        "cursor_project_id" => "Cursor project ID",
+        "cursor_release" => "Cursor release",
+        "cursor_service_name" => "Cursor service",
+        "cursor_time" => "Cursor time",
+        "cursor_trace_id" => "Cursor trace ID",
+        "depth" => "Max steps",
+        "direction" => "Before or after anchor",
+        "distinct_id" => "Distinct ID",
+        "environment" => match op_id {
+            "projects.create.v1" => "Initial environment",
+            "spans.investigate.v1" => "Span env",
+            _ => "Environment",
+        },
+        "event" => "Event (optional)",
+        "expires_at" => "RFC 3339 expiry",
+        "group_by" => "none/service_name/release/environment",
+        "history_period_count" => "Prior periods",
+        "idempotency_key" => "Idempotency key (24h)",
+        "ingest_key" => "Ingest key",
+        "interval" => match op_id {
+            "analytics.lifecycle.v3" | "analytics.retention.v4" => "Period width",
+            _ => "auto/1m/5m/15m/1h/6h/1d",
+        },
+        "interval_count" => "Periods",
+        "issue_id" => "Issue UUID",
+        "key_id" => "Key UUID",
+        "kind" => "read for queries; others ingest",
+        "label" => "Key label",
+        "level" => "Severity alias",
+        "limit" => match op_id {
+            "analytics.properties.v3" => "Max keys (default 20)",
+            "traces.list.v1" => "Max traces",
+            "logs.list.v1" => "Max entries",
+            _ => "Max rows",
+        },
+        "log_id" => "Log UUID",
+        "min_duration_ms" => "Min ms",
+        "mode" => "Exact or rolling",
+        "name" => match op_id {
+            "actions.list.v1" => "Action name",
+            "projects.create.v1" => "Project name",
+            _ => "Metric name",
+        },
+        "occurrence_id" => "Occurrence ID",
+        "path_limit" => "Max paths",
+        "pattern" => "Wildcard (* any, ? one); omit to suggest",
+        "priority" => match op_id {
+            "issues.list.v8" => "high, medium, low",
+            _ => "Priority",
+        },
+        "project_id" => match op_id {
+            "spans.investigate.v1" => "Span project UUID",
+            _ => "Project UUID",
+        },
+        "project_ids" => "2-50 project UUIDs",
+        "property_filters" => "0-4 anchor filters (AND)",
+        "release" => match op_id {
+            "spans.investigate.v1" => "Span release",
+            _ => "Release",
+        },
+        "return_event" => "Return event",
+        "runtime" => "Runtime (node, python, swift)",
+        "search" => "Message filter",
+        "segments" => "2-4 segments (first baseline)",
+        "selection" => "Occurrence mode",
+        "series_limit" => "Max series",
+        "service_name" => match op_id {
+            "spans.investigate.v1" => "Span service",
+            _ => "Service",
+        },
+        "session_id" => "Session ID",
+        "severity" => "Severity",
+        "since" => "24h, 7d, or RFC 3339",
+        "source" => "Ingest source",
+        "span_id" => "Span ID",
+        "start_event" => "Start event",
+        "status" => match op_id {
+            "issues.list.v8" => "unresolved, resolved, archived",
+            "traces.list.v1" => "error or ok",
+            _ => "active, ignored, or all",
+        },
+        "steps" => "2-8 ordered steps",
+        "target" => "Target event",
+        "top_limit" => "Max top names",
+        "trace_id" => "Trace ID",
+        "until" => "End RFC 3339",
+        _ => return None,
+    })
+}
+
 /// Builds the Draft 2020-12 operation output schema for `search` (`output_schema: true`).
 fn operation_output_schema() -> Value {
     json!({
@@ -462,7 +718,7 @@ fn operation_output_schema() -> Value {
 
 /// Builds a compact Draft 2020-12 `outputSchema` for a listed operation tool,
 /// wrapping the operation's `output_schema` root type in the server's
-/// `{data, error}` result envelope.
+/// `{data, error, provenance}` result envelope.
 fn compact_output_schema(schema: &Value) -> Value {
     let data = match schema.get("type").and_then(Value::as_str) {
         Some(kind) => json!({ "type": [kind, "null"] }),
@@ -473,8 +729,9 @@ fn compact_output_schema(schema: &Value) -> Value {
         "properties": {
             "data": data,
             "error": {},
+            "provenance": {},
         },
-        "required": ["data", "error"],
+        "required": ["data", "error", "provenance"],
     })
 }
 

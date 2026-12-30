@@ -290,7 +290,7 @@ async fn select_project<R: BufRead, W: Write>(
             )?;
             ProjectChoice::EnvKey(id)
         } else {
-            sign_in(env, report).await?;
+            sign_in(env, options, report).await?;
             choose_project(env, options, project, existing_key.is_some(), report, input).await?
         };
     report.say(&match &choice {
@@ -386,19 +386,26 @@ fn env_key_project(
 }
 
 /// Signs in through the browser when no credential is stored.
+///
+/// Non-interactive (`--yes`) and `--json` runs fail fast instead of launching a
+/// browser or discarding device-login instructions.
 async fn sign_in<W: Write>(
     env: &CliEnvironment,
+    options: &WizardOptions,
     report: &mut Report<'_, W>,
 ) -> Result<(), RuntimeError> {
     let signed_in = crate::auth::inspect_auth_snapshot(env)?.authenticated;
     if !signed_in {
+        if options.yes || options.json {
+            return Err(RuntimeError::MissingToken);
+        }
         report.say("Sign-in: opening your browser…")?;
         crate::auth::execute_login(
             env,
             crate::LoginProvider::default(),
             true,
             false,
-            &mut Vec::new(),
+            report.output,
         )
         .await?;
     }

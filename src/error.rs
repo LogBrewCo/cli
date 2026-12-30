@@ -276,6 +276,14 @@ pub enum RuntimeError {
         /// Suggested fallback action.
         next: &'static str,
     },
+    /// An MCP client configuration file could not be safely updated.
+    #[error("{message}")]
+    McpConfig {
+        /// Human-readable reason naming the client and config path.
+        message: String,
+        /// Suggested recovery step.
+        next: String,
+    },
     /// A successful investigation response violated the public contract.
     #[error("issue investigation returned an invalid response")]
     InvestigationResponseInvalid,
@@ -795,7 +803,7 @@ const fn runtime_error_code(error: &RuntimeError) -> &'static str {
         RuntimeError::MissingToken => "not_logged_in",
         RuntimeError::Api { .. } => "api_error",
         RuntimeError::StatusUnavailable { .. } => "status_unreachable",
-        RuntimeError::Unavailable { .. } => "unavailable",
+        RuntimeError::Unavailable { .. } | RuntimeError::McpConfig { .. } => "unavailable",
         RuntimeError::InvestigationResponseInvalid => "investigation_response_invalid",
         RuntimeError::ExplainResponseInvalid => "explain_response_invalid",
         RuntimeError::AnalyticsOverviewResponseInvalid => "analytics_overview_response_invalid",
@@ -917,6 +925,7 @@ fn fallback_runtime_error_next_step(error: &RuntimeError) -> &str {
             STATUS_UNAVAILABLE_NEXT_STEP
         }
         RuntimeError::Unavailable { next, .. } => next,
+        RuntimeError::McpConfig { next, .. } => next.as_str(),
         RuntimeError::InvestigationResponseInvalid => {
             "retry the issue investigation; if it repeats, report the public response contract"
         }
