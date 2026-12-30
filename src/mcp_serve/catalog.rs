@@ -559,6 +559,19 @@ fn param_schema(op_id: &str, name: &str, kind: Option<&str>) -> Value {
         ("analytics.lifecycle.v3" | "analytics.retention.v4", "interval") => {
             json!({ "type": "string", "enum": ["hour", "day", "week", "thirty_day"] })
         }
+        ("analytics.segments.compare.v3", "interval") => {
+            json!({ "anyOf": [bucket_schema(), { "type": "null" }] })
+        }
+        (
+            "analytics.overview.v4"
+            | "metrics.investigate.v2"
+            | "metrics.series.v1"
+            | "summary.volume.v1",
+            "interval",
+        ) => bucket_schema(),
+        ("metrics.investigate.v2" | "metrics.series.v1", "group_by") => {
+            json!({ "type": "string", "enum": ["none", "service_name", "release", "environment"] })
+        }
         ("analytics.retention.v4", "cohort_mode") => {
             json!({ "type": "string", "enum": ["first_in_range"] })
         }
@@ -568,7 +581,19 @@ fn param_schema(op_id: &str, name: &str, kind: Option<&str>) -> Value {
         ("issues.investigate.v18", "selection") => {
             json!({ "type": "string", "enum": ["recommended", "first", "latest"] })
         }
-        ("issues.set_priority.v1", "priority") => {
+        ("issues.list.v8", "status") => {
+            json!({ "type": "string", "enum": ["unresolved", "resolved", "archived"] })
+        }
+        ("logs.list.v1", "status") => {
+            json!({ "type": "string", "enum": ["active", "ignored", "all"] })
+        }
+        ("traces.list.v1", "status") => {
+            json!({ "type": "string", "enum": ["error", "ok"] })
+        }
+        ("issues.list.v8", "severity") | ("logs.list.v1", "severity" | "level") => {
+            json!({ "type": "string", "enum": ["info", "warning", "error", "critical"] })
+        }
+        ("issues.list.v8" | "issues.set_priority.v1", "priority") => {
             json!({ "type": "string", "enum": ["high", "medium", "low"] })
         }
         ("projects.create.v1", "source") => {
@@ -592,6 +617,10 @@ fn param_schema(op_id: &str, name: &str, kind: Option<&str>) -> Value {
         ("issues.archive.v1", "archive") => archive_schema(),
         _ => kind.map_or_else(|| json!({}), |ty| json!({ "type": ty })),
     }
+}
+
+fn bucket_schema() -> Value {
+    json!({ "type": "string", "enum": ["auto", "1m", "5m", "15m", "1h", "6h", "1d"] })
 }
 
 /// Returns the concise parameter description matching the hosted MCP catalog.
@@ -633,13 +662,13 @@ fn param_description(op_id: &str, name: &str) -> Option<&'static str> {
         },
         "event" => "Event (optional)",
         "expires_at" => "RFC 3339 expiry",
-        "group_by" => "none/service_name/release/environment",
+        "group_by" => "Group by",
         "history_period_count" => "Prior periods",
         "idempotency_key" => "Idempotency key (24h)",
         "ingest_key" => "Ingest key",
         "interval" => match op_id {
             "analytics.lifecycle.v3" | "analytics.retention.v4" => "Period width",
-            _ => "auto/1m/5m/15m/1h/6h/1d",
+            _ => "Bucket",
         },
         "interval_count" => "Periods",
         "issue_id" => "Issue UUID",
@@ -664,10 +693,7 @@ fn param_description(op_id: &str, name: &str) -> Option<&'static str> {
         "occurrence_id" => "Occurrence ID",
         "path_limit" => "Max paths",
         "pattern" => "Wildcard (* any, ? one); omit to suggest",
-        "priority" => match op_id {
-            "issues.list.v8" => "high, medium, low",
-            _ => "Priority",
-        },
+        "priority" => "Priority",
         "project_id" => match op_id {
             "spans.investigate.v1" => "Span project UUID",
             _ => "Project UUID",
@@ -694,11 +720,7 @@ fn param_description(op_id: &str, name: &str) -> Option<&'static str> {
         "source" => "Ingest source",
         "span_id" => "Span ID",
         "start_event" => "Start event",
-        "status" => match op_id {
-            "issues.list.v8" => "unresolved, resolved, archived",
-            "traces.list.v1" => "error or ok",
-            _ => "active, ignored, or all",
-        },
+        "status" => "Status",
         "steps" => "2-8 ordered steps",
         "target" => "Target event",
         "top_limit" => "Max top names",
@@ -744,15 +766,13 @@ pub(super) fn listed_tools(allow_write: bool) -> Vec<Value> {
         .filter(|op| allow_write || !op.policy.is_write())
         .map(|op| {
             let name = tool_name(op.id);
-            let title = tool_title(name.as_str());
             json!({
                 "name": name,
-                "title": title,
+                "title": tool_title(name.as_str()),
                 "description": op.summary,
                 "inputSchema": input_schema(op),
                 "outputSchema": output_schema,
                 "annotations": {
-                    "title": title,
                     "readOnlyHint": !op.policy.is_write(),
                     "destructiveHint": op.policy.is_destructive(),
                     "idempotentHint": op.policy.is_idempotent(),
@@ -1145,5 +1165,47 @@ fn build_http_request(
             idempotency_key,
             issue_id,
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Map, json, search};
+
+    #[test]
+    fn search_exposes_hosted_filter_and_bucket_choices() -> Result<(), &'static str> {
+        let severity: &[&str] = &["info", "warning", "error", "critical"];
+        let interval: &[&str] = &["auto", "1m", "5m", "15m", "1h", "6h", "1d"];
+        let group_by: &[&str] = &["none", "service_name", "release", "environment"];
+        let contract = |id: &str| search(&Map::from_iter([("operation".into(), json!(id))]));
+        for (id, field, choices) in [
+            ("issues.list.v8", "severity", severity),
+            (
+                "issues.list.v8",
+                "status",
+                &["unresolved", "resolved", "archived"],
+            ),
+            ("issues.list.v8", "priority", &["high", "medium", "low"]),
+            ("logs.list.v1", "status", &["active", "ignored", "all"]),
+            ("logs.list.v1", "severity", severity),
+            ("logs.list.v1", "level", severity),
+            ("traces.list.v1", "status", &["error", "ok"]),
+            ("analytics.overview.v4", "interval", interval),
+            ("metrics.investigate.v2", "interval", interval),
+            ("metrics.series.v1", "interval", interval),
+            ("summary.volume.v1", "interval", interval),
+            ("metrics.investigate.v2", "group_by", group_by),
+            ("metrics.series.v1", "group_by", group_by),
+        ] {
+            let schema = &contract(id)?["input_schema"]["properties"][field];
+            assert_eq!(schema["type"], "string", "{id}.{field}");
+            assert_eq!(schema["enum"], json!(choices), "{id}.{field}");
+        }
+        let compare = contract("analytics.segments.compare.v3")?;
+        assert_eq!(
+            compare["input_schema"]["properties"]["interval"]["anyOf"],
+            json!([{"type": "string", "enum": interval}, {"type": "null"}])
+        );
+        Ok(())
     }
 }
