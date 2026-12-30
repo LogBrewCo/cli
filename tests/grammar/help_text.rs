@@ -75,6 +75,24 @@ fn root_help_surfaces_release_environment_pairing() {
     let issues_help = help::help_text(HelpTopic::ReadIssues);
     assert!(issues_help.contains("[--severity <info|warning|error|critical>]"));
     assert!(issues_help.contains("Severity accepts info, warning, error, or critical"));
+    let examples_help = help::help_text(HelpTopic::Examples);
+    assert!(examples_help.contains("--started-at \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\""));
+    assert!(examples_help.contains("--finished-at \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\""));
+    for topic in [
+        HelpTopic::Examples,
+        HelpTopic::Deploy,
+        HelpTopic::ReadLogs,
+        HelpTopic::ReadIssues,
+        HelpTopic::ReadActions,
+        HelpTopic::ReadReleases,
+        HelpTopic::ReadMetrics,
+        HelpTopic::ReadTraces,
+    ] {
+        assert!(
+            !help::help_text(topic).contains("2026-"),
+            "{topic:?} should not contain hardcoded stale dates"
+        );
+    }
 }
 
 #[test]
