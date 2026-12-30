@@ -67,9 +67,10 @@ async_test!(setup_without_sign_in_uses_env_local_and_repo_root_precedence -> Tes
     assert_eq!(server.received_requests().len(), 1);
     let sent: serde_json::Value = serde_json::from_slice(&server.received_requests()[0].body)?;
     assert_eq!(sent["project_id"], PROJECT_ID);
+    let app_js = std::fs::read_to_string(api_dir.join("app.js"))?;
     assert!(
-        std::fs::read_to_string(api_dir.join("app.js"))?
-            .contains("import { logbrewMiddleware } from \"@logbrew/express\";")
+        app_js.contains("import { logbrewErrorHandler, logbrewMiddleware } from \"@logbrew/express\";")
+            && app_js.contains("app.use(logbrewErrorHandler());")
     );
     let env_local = std::fs::read_to_string(api_dir.join(".env.local"))?;
     assert!(
@@ -257,7 +258,7 @@ async_test!(setup_without_sign_in_uses_process_env_key_and_fails_closed -> TestR
     )?;
     server.reset();
     let bad_out = run_signed_out(&server, &bad_uuid, &bin, &[], &[]).await?;
-    assert!(!bad_out.status.success());
+    assert_eq!(bad_out.status.code(), Some(2));
     let stderr = String::from_utf8(bad_out.stderr)?;
     assert!(!stderr.contains("not-a-uuid-secret") && !stderr.contains(process_key));
     let error: serde_json::Value = serde_json::from_str(&stderr)?;
@@ -274,7 +275,7 @@ async_test!(setup_without_sign_in_uses_process_env_key_and_fails_closed -> TestR
         ),
     )?;
     let conflict_out = run_signed_out(&server, &bad_uuid, &bin, &[], &[]).await?;
-    assert!(!conflict_out.status.success());
+    assert_eq!(conflict_out.status.code(), Some(2));
     let conflict_err: serde_json::Value = serde_json::from_slice(&conflict_out.stderr)?;
     assert_eq!(conflict_err["error"], "conflicting_default_project");
     assert!(server.received_requests().is_empty());

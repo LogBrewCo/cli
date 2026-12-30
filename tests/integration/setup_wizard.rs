@@ -87,7 +87,7 @@ const CASES: [Case; 19] = [
         init: "done",
         edited: Some((
             "app.js",
-            "import { logbrewMiddleware } from \"@logbrew/express\";\n",
+            "import { logbrewErrorHandler, logbrewMiddleware } from \"@logbrew/express\";\nconst app = express();\nif (process.env.LOGBREW_SERVER_API_KEY) {\n  app.use(logbrewMiddleware());\n}\nif (process.env.LOGBREW_SERVER_API_KEY) {\n  app.use(logbrewErrorHandler());\n}\napp.listen(3000);\n",
         )),
     },
     Case {
@@ -110,7 +110,7 @@ const CASES: [Case; 19] = [
         init: "done",
         edited: Some((
             "server.js",
-            "const { logbrewMiddleware } = require(\"@logbrew/express\");\nconst app = express();\nif (process.env.LOGBREW_SERVER_API_KEY) {\n  app.use(logbrewMiddleware());\n}\n",
+            "const { logbrewErrorHandler, logbrewMiddleware } = require(\"@logbrew/express\");\nconst app = express();\nif (process.env.LOGBREW_SERVER_API_KEY) {\n  app.use(logbrewMiddleware());\n}\nif (process.env.LOGBREW_SERVER_API_KEY) {\n  app.use(logbrewErrorHandler());\n}\napp.listen(3000);\n",
         )),
     },
     Case {
@@ -512,6 +512,21 @@ async fn assert_first_setup(
                     && !instructions.contains("'1.0.0'"),
                 "{}: unexpected manual init instructions:\n{instructions}",
                 case.label
+            );
+        }
+        if case.integration == "source" {
+            assert!(
+                instructions.contains(
+                    "LBWClient *client = [[LBWClient alloc] initWithConfig:config error:&error];"
+                ),
+                "objc manual init must construct LBWClient:\n{instructions}"
+            );
+        }
+        if case.integration == "cmake" {
+            assert!(
+                instructions.contains("#include <cstdlib>")
+                    && instructions.contains("key ? key : \"\""),
+                "cpp manual init must include <cstdlib> and guard getenv:\n{instructions}"
             );
         }
     }
@@ -1290,6 +1305,33 @@ async_test!(setup_resends_once_then_fails_closed_on_test_event_responses -> Test
             "{response}"
         );
     }
+    Ok(())
+});
+
+async_test!(setup_yes_json_fails_fast_when_unauthenticated -> TestResult, {
+    let dir = fixture(
+        "unauth-yes-json",
+        &[
+            (
+                "package.json",
+                r#"{"name":"api","main":"app.js","dependencies":{"express":"5.1.0"}}"#,
+            ),
+            ("app.js", APP_JS),
+        ],
+    )?;
+    let bin = fake_package_managers("unauth-yes-json")?;
+    let server = MockServer::start().await?;
+    let output = run_setup_signed_out(&server.uri(), &server, &dir, &bin, true).await?;
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let err: serde_json::Value = serde_json::from_slice(&output.stderr)?;
+    assert_eq!(err["ok"], false);
+    assert_eq!(err["error"], "not_logged_in");
+    assert_eq!(err["next"], "run logbrew login");
+    assert!(
+        server.received_requests().is_empty(),
+        "unauthenticated setup --yes --json must fail fast without calling the API"
+    );
     Ok(())
 });
 

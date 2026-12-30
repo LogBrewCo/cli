@@ -160,7 +160,11 @@ pub async fn run_process() -> std::process::ExitCode {
                 &mut std::io::stderr(),
             );
         }
-        return std::process::ExitCode::from(1);
+        return std::process::ExitCode::from(if matches!(error, RuntimeError::Cli(_)) {
+            2
+        } else {
+            1
+        });
     }
     std::process::ExitCode::SUCCESS
 }

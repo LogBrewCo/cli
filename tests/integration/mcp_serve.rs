@@ -336,6 +336,13 @@ fn assert_destructive_confirmation(
         step1["result"]["structuredContent"]["data"]["confirmation_required"],
         true
     );
+    let expires_at = step1["result"]["structuredContent"]["data"]["expires_at"]
+        .as_str()
+        .ok_or_else(|| String::from("missing confirmation expires_at"))?;
+    assert!(
+        expires_at.ends_with('Z') && expires_at.contains('T'),
+        "confirmation expires_at must be RFC 3339 UTC, got {expires_at}"
+    );
     let token = step1["result"]["structuredContent"]["data"]["confirmation"]
         .as_str()
         .ok_or_else(|| String::from("missing token"))?
@@ -553,18 +560,109 @@ async_test!(serve_exposes_static_prompts_and_output_schemas -> TestResult, {
         "type": "object",
         "properties": {
             "data": {"type": ["object", "null"]},
-            "error": {}
+            "error": {},
+            "provenance": {}
         },
-        "required": ["data", "error"]
+        "required": ["data", "error", "provenance"]
     });
     for tool in tools {
+        let name = tool["name"].as_str().ok_or("tool name")?;
+        let summary = tool["description"].as_str().ok_or("tool description")?;
+        assert!(
+            !summary.to_ascii_lowercase().contains("drop-off")
+                && !summary
+                    .to_ascii_lowercase()
+                    .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
+                    .any(|word| word == "drop"),
+            "{name} description regressed on drop heuristic: {summary}"
+        );
+        if name == "projects_test_event_send" {
+            assert_eq!(tool["title"], "Verify Project Setup");
+            assert!(
+                !summary.to_ascii_lowercase().contains("send"),
+                "verify project setup description must avoid send wording: {summary}"
+            );
+        }
         let schema = tool.get("outputSchema").ok_or("missing outputSchema")?;
         assert_eq!(schema, &expected_output_schema);
         let obj = schema.as_object().ok_or("outputSchema object")?;
         for forbidden in ["oneOf", "anyOf", "allOf", "not", "if", "enum", "const"] {
             assert!(!obj.contains_key(forbidden), "top-level combinator {forbidden}");
         }
+        let props = tool["inputSchema"]["properties"]
+            .as_object()
+            .ok_or("inputSchema properties")?;
+        for (param, spec) in props {
+            assert!(
+                spec["description"]
+                    .as_str()
+                    .is_some_and(|text| !text.trim().is_empty()),
+                "{name}.{param} missing description"
+            );
+        }
     }
+    let tool_by_name = |target: &str| -> Result<&Value, String> {
+        tools
+            .iter()
+            .find(|tool| tool["name"] == target)
+            .ok_or_else(|| format!("missing tool {target}"))
+    };
+    assert_eq!(
+        tool_by_name("analytics_paths")?["inputSchema"]["properties"]["anchor"]["required"],
+        json!(["kind", "event_name"])
+    );
+    assert_eq!(
+        tool_by_name("analytics_paths")?["inputSchema"]["properties"]["direction"]["enum"],
+        json!(["following", "preceding"])
+    );
+    assert_eq!(
+        tool_by_name("analytics_paths")?["inputSchema"]["properties"]["property_filters"]["items"]["required"],
+        json!(["key", "value"])
+    );
+    assert_eq!(
+        tool_by_name("analytics_funnel")?["inputSchema"]["properties"]["steps"]["items"]["required"],
+        json!(["kind", "event_name"])
+    );
+    assert_eq!(
+        tool_by_name("analytics_segments_compare")?["inputSchema"]["properties"]["segments"]["items"]["required"],
+        json!(["key", "label"])
+    );
+    assert_eq!(
+        tool_by_name("analytics_segments_compare")?["inputSchema"]["properties"]["target"]["required"],
+        json!(["kind", "event_name"])
+    );
+    assert_eq!(
+        tool_by_name("analytics_lifecycle")?["inputSchema"]["properties"]["interval"]["enum"],
+        json!(["hour", "day", "week", "thirty_day"])
+    );
+    assert_eq!(
+        tool_by_name("analytics_retention")?["inputSchema"]["properties"]["cohort_mode"]["enum"],
+        json!(["first_in_range"])
+    );
+    assert_eq!(
+        tool_by_name("analytics_retention")?["inputSchema"]["properties"]["mode"]["enum"],
+        json!(["return_on", "return_on_or_after"])
+    );
+    assert_eq!(
+        tool_by_name("issues_investigate")?["inputSchema"]["properties"]["selection"]["enum"],
+        json!(["recommended", "first", "latest"])
+    );
+    assert_eq!(
+        tool_by_name("issues_archive")?["inputSchema"]["properties"]["archive"]["required"],
+        json!(["until"])
+    );
+    assert_eq!(
+        tool_by_name("issues_set_priority")?["inputSchema"]["properties"]["priority"]["enum"],
+        json!(["high", "medium", "low"])
+    );
+    assert_eq!(
+        tool_by_name("projects_create")?["inputSchema"]["properties"]["source"]["enum"],
+        json!(["sdk", "api", "cli"])
+    );
+    assert_eq!(
+        tool_by_name("projects_keys_create")?["inputSchema"]["properties"]["kind"]["enum"],
+        json!(["sdk", "browser", "server", "cli", "artifact", "read"])
+    );
     for (name, expected_required) in [
         ("metrics_investigate", json!(["name", "project_id", "since"])),
         (
@@ -572,10 +670,7 @@ async_test!(serve_exposes_static_prompts_and_output_schemas -> TestResult, {
             json!(["project_id", "segments", "since", "target"]),
         ),
     ] {
-        let tool = tools
-            .iter()
-            .find(|tool| tool["name"] == name)
-            .ok_or_else(|| format!("missing tool {name}"))?;
+        let tool = tool_by_name(name)?;
         assert_eq!(
             tool["inputSchema"]["required"], expected_required,
             "unexpected required fields for {name}"
@@ -585,6 +680,19 @@ async_test!(serve_exposes_static_prompts_and_output_schemas -> TestResult, {
     assert!(
         list_tokens < 9_500,
         "tools/list uses {list_tokens} estimated tokens (limit 9500)"
+    );
+
+    let sha = res[7]["result"]["structuredContent"]["provenance"]["definition_sha256"]
+        .as_str()
+        .ok_or("missing provenance.definition_sha256 on success")?;
+    assert!(
+        sha.len() == 64 && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+        "invalid provenance sha256: {sha}"
+    );
+    assert_eq!(
+        res[10]["result"]["structuredContent"]["provenance"]["definition_sha256"],
+        sha,
+        "error envelope must carry matching provenance"
     );
 
     assert!(res[7]["result"]["structuredContent"]["data"].get("output_schema").is_none());

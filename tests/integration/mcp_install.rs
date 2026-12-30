@@ -557,11 +557,11 @@ async_test!(install_fails_closed_on_malformed_configs_and_symlinks -> TestResult
         .err()
         .ok_or("malformed JSON must fail closed")?;
     assert!(matches!(
-        error,
-        RuntimeError::Unavailable {
-            message: "an existing MCP config file could not be safely updated",
-            ..
-        }
+        &error,
+        RuntimeError::McpConfig { message, next }
+            if message.contains("Claude Code")
+                && message.contains(".mcp.json")
+                && next.contains(".mcp.json")
     ));
     assert!(output.is_empty() && !bad_json.join(".cursor/mcp.json").exists());
     assert_eq!(std::fs::read_to_string(bad_json.join(".mcp.json"))?, "{ not valid json");
@@ -579,7 +579,11 @@ async_test!(install_fails_closed_on_malformed_configs_and_symlinks -> TestResult
             .await
             .err()
             .ok_or("unsupported TOML must fail closed")?;
-        assert!(matches!(err, RuntimeError::Unavailable { .. }));
+        assert!(matches!(
+            &err,
+            RuntimeError::McpConfig { message, .. }
+                if message.contains("Codex") && message.contains(".codex/config.toml")
+        ));
         assert_eq!(std::fs::read_to_string(bad_toml.join(".codex/config.toml"))?, broken_toml);
     }
 
@@ -618,11 +622,9 @@ async_test!(install_fails_closed_on_malformed_configs_and_symlinks -> TestResult
             .err()
             .ok_or("symlinked directory must fail closed")?;
         assert!(matches!(
-            err,
-            RuntimeError::Unavailable {
-                message: "mcp install does not write through symlinks or unreadable files",
-                ..
-            }
+            &err,
+            RuntimeError::McpConfig { message, .. }
+                if message.contains("Cursor") && message.contains(".cursor/mcp.json")
         ));
         assert!(!linked.join(".mcp.json").exists() && !elsewhere.join("mcp.json").exists());
 
@@ -640,11 +642,9 @@ async_test!(install_fails_closed_on_malformed_configs_and_symlinks -> TestResult
             .err()
             .ok_or("symlinked home config directory must fail closed")?;
         assert!(matches!(
-            err,
-            RuntimeError::Unavailable {
-                message: "mcp install does not write through symlinks or unreadable files",
-                ..
-            }
+            &err,
+            RuntimeError::McpConfig { message, .. }
+                if message.contains("Zed") && message.contains("~/.config/zed/settings.json")
         ));
         assert!(!home_linked.join(".mcp.json").exists() && !outside.join("settings.json").exists());
     }
@@ -667,5 +667,82 @@ async_test!(install_fails_closed_on_malformed_configs_and_symlinks -> TestResult
             ..
         }
     ));
+    Ok(())
+});
+
+async_test!(install_requires_yes_noninteractively_and_supports_jsonc_and_dry_run_manual -> TestResult, {
+    let (project, home) = temp_pair("non-interactive-confirm")?;
+    std::fs::create_dir_all(project.join(".claude"))?;
+    std::fs::create_dir_all(home.join(".gemini/config"))?;
+    for args in [
+        &["mcp", "install", "--json"][..],
+        &["mcp", "install"][..],
+    ] {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_logbrew"))
+            .env_clear()
+            .env("HOME", &home)
+            .current_dir(&project)
+            .args(args)
+            .output()?;
+        assert_eq!(out.status.code(), Some(2), "{args:?} must exit 2 without --yes");
+        assert!(out.stdout.is_empty(), "{args:?} must not emit stdout on confirmation error");
+        assert!(!project.join(".mcp.json").exists(), "{args:?} must not write .mcp.json");
+        assert!(
+            !home.join(".gemini/config/mcp_config.json").exists(),
+            "{args:?} must not write home config"
+        );
+        if args.contains(&"--json") {
+            let err: serde_json::Value = serde_json::from_slice(&out.stderr)?;
+            assert_eq!(err["error"], "confirmation_required");
+            assert_eq!(err["next"], "run logbrew mcp install --yes");
+        }
+    }
+
+    // JSONC config (Zed default settings with comments and trailing commas) merges cleanly.
+    let (jsonc_project, jsonc_home) = temp_pair("jsonc")?;
+    std::fs::create_dir_all(jsonc_home.join(".config/zed"))?;
+    let zed_before = "// Zed settings\n// See https://zed.dev/docs/configuring-zed\n{\n  /* user theme */\n  \"theme\": \"One Dark\",\n}\n";
+    std::fs::write(jsonc_home.join(".config/zed/settings.json"), zed_before)?;
+    let merged: serde_json::Value = serde_json::from_str(
+        &run_install(
+            &["logbrew", "mcp", "install", "--client", "zed", "--yes", "--json"],
+            &jsonc_project,
+            &jsonc_home,
+        )
+        .await?,
+    )?;
+    assert_eq!(merged["status"], "installed");
+    let zed_after = std::fs::read_to_string(jsonc_home.join(".config/zed/settings.json"))?;
+    assert!(zed_after.contains("// Zed settings"), "comments must be preserved:\n{zed_after}");
+    assert!(zed_after.contains("https://logbrew.co/mcp"), "{zed_after}");
+
+    // Dry-run does not abort when one detected client has a malformed config.
+    let (mixed_project, mixed_home) = temp_pair("dry-run-manual")?;
+    std::fs::create_dir_all(mixed_project.join(".claude"))?;
+    std::fs::create_dir_all(mixed_home.join(".config/zed"))?;
+    std::fs::write(mixed_home.join(".config/zed/settings.json"), "{ not valid json")?;
+    let dry: serde_json::Value = serde_json::from_str(
+        &run_install(
+            &["logbrew", "mcp", "install", "--dry-run", "--json"],
+            &mixed_project,
+            &mixed_home,
+        )
+        .await?,
+    )?;
+    assert_eq!(dry["ok"], true);
+    assert_eq!(dry["dry_run"], true);
+    assert_eq!(dry["status"], "planned");
+    let clients = dry["clients"].as_array().ok_or("clients array")?;
+    assert_eq!(clients.len(), 2);
+    assert_eq!(clients[0]["id"], "claude");
+    assert_eq!(clients[0]["action"], "create");
+    assert_eq!(clients[1]["id"], "zed");
+    assert_eq!(clients[1]["action"], "manual");
+    assert!(
+        clients[1]["instructions"]
+            .as_str()
+            .is_some_and(|text| text.contains("~/.config/zed/settings.json"))
+    );
+    assert!(!mixed_project.join(".mcp.json").exists());
     Ok(())
 });

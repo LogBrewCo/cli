@@ -553,11 +553,25 @@ logbrew mcp serve
 ```
 
 Point your MCP client at the `logbrew` executable. Keep tokens out of project
-config files such as `.mcp.json`, `.cursor/mcp.json`, or `.vscode/mcp.json`:
+config files such as `.mcp.json` or `.cursor/mcp.json`:
 
 ```json
 {
   "mcpServers": {
+    "logbrew": {
+      "command": "logbrew",
+      "args": ["mcp", "serve"]
+    }
+  }
+}
+```
+
+For VS Code (`.vscode/mcp.json`), use top-level `"servers"` instead of
+`"mcpServers"`:
+
+```json
+{
+  "servers": {
     "logbrew": {
       "command": "logbrew",
       "args": ["mcp", "serve"]

@@ -401,17 +401,21 @@ fn assignment(line: &str, call: &str) -> Option<String> {
     (identifier && value.starts_with(call) && value.ends_with(')')).then(|| name.to_owned())
 }
 
-/// Adds the request middleware after the Express app is created.
+/// Adds the request middleware after the Express app is created and mounts the error handler
+/// before `listen` or export (or at the end of the file when neither is present).
 fn express_edit(text: &str) -> Option<String> {
     let module = text.starts_with("import ") || text.contains("\nimport ");
-    insert_at(
+    let app = text
+        .lines()
+        .find_map(|line| assignment(line.trim(), "express("))?;
+    let with_middleware = insert_at(
         text,
         |line| assignment(line, "express("),
         |app| {
             let import = if module {
-                "import { logbrewMiddleware } from \"@logbrew/express\";"
+                "import { logbrewErrorHandler, logbrewMiddleware } from \"@logbrew/express\";"
             } else {
-                "const { logbrewMiddleware } = require(\"@logbrew/express\");"
+                "const { logbrewErrorHandler, logbrewMiddleware } = require(\"@logbrew/express\");"
             };
             (
                 import.to_owned(),
@@ -420,7 +424,32 @@ fn express_edit(text: &str) -> Option<String> {
                 ),
             )
         },
+    )?;
+    let error_block = format!(
+        "if (process.env.LOGBREW_SERVER_API_KEY) {{\n  {app}.use(logbrewErrorHandler());\n}}"
+    );
+    let listen_prefix = format!("{app}.listen(");
+    let default_export = format!("export default {app}");
+    let cjs_export = format!("module.exports = {app}");
+    insert_at(
+        with_middleware.as_str(),
+        |line| {
+            (line.starts_with(listen_prefix.as_str())
+                || line.starts_with(default_export.as_str())
+                || line.starts_with(cjs_export.as_str()))
+            .then(String::new)
+        },
+        |_| (error_block.clone(), String::new()),
     )
+    .or_else(|| {
+        let mut appended = with_middleware;
+        if !appended.ends_with('\n') {
+            appended.push('\n');
+        }
+        appended.push_str(error_block.as_str());
+        appended.push('\n');
+        Some(appended)
+    })
 }
 
 /// Initializes a Python framework integration after its app is created.
@@ -625,12 +654,15 @@ fn manual_init(integration: &str, service: &str) -> String {
         }
         "source" => (
             MOBILE,
-            "#import \"LogBrew.h\"\n\nLBWConfig *config = [LBWConfig configWithAPIKey:apiKey];",
+            "#import \"LogBrew.h\"\n\nNSError *error = nil;\n\
+             LBWConfig *config = [LBWConfig configWithAPIKey:apiKey];\n\
+             LBWClient *client = [[LBWClient alloc] initWithConfig:config error:&error];",
         ),
         _ => (
             STARTUP,
-            "#include \"logbrew.hpp\"\n\nlogbrew::LogBrewClient client(logbrew::Config{\
-             std::getenv(\"LOGBREW_SERVER_API_KEY\"), \"logbrew-cpp\", logbrew::version, 2});",
+            "#include <cstdlib>\n#include \"logbrew.hpp\"\n\n\
+             const char *key = std::getenv(\"LOGBREW_SERVER_API_KEY\");\n\
+             logbrew::LogBrewClient client(logbrew::Config{key ? key : \"\"});",
         ),
     };
     format!("{intro}:\n{code}")

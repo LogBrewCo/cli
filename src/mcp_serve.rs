@@ -80,8 +80,8 @@ impl ConfirmationStore {
         })
     }
 
-    /// Mints one single-use confirmation token bound to `digest`.
-    fn issue(&mut self, digest: [u8; 32]) -> Result<String, &'static str> {
+    /// Mints one single-use confirmation token bound to `digest` and returns `(token, expires_at)`.
+    fn issue(&mut self, digest: [u8; 32]) -> Result<(String, String), &'static str> {
         let now = Instant::now();
         self.entries.retain(|_, (_, exp)| *exp > now);
         if self.entries.len() >= MAX_CONFIRMATIONS {
@@ -98,8 +98,14 @@ impl ConfirmationStore {
         let expires = now
             .checked_add(CONFIRMATION_TTL)
             .ok_or("confirmation timer overflowed")?;
+        let expires_at = std::time::SystemTime::now()
+            .checked_add(CONFIRMATION_TTL)
+            .and_then(|instant| instant.duration_since(std::time::UNIX_EPOCH).ok())
+            .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
+            .and_then(crate::time::format_utc_millis)
+            .ok_or("system clock was unavailable")?;
         let _previous = self.entries.insert(token.clone(), (digest, expires));
-        Ok(token)
+        Ok((token, expires_at))
     }
 
     /// Consumes a valid, unexpired confirmation token matching `digest`.
@@ -151,6 +157,8 @@ struct Server {
     options: McpServeOptions,
     /// Pending destructive-write confirmations.
     confirmations: ConfirmationStore,
+    /// Stable catalog provenance included in every tool result envelope.
+    provenance: Value,
 }
 
 /// Runs `logbrew mcp serve` over process stdin and stdout.
@@ -187,6 +195,7 @@ pub(crate) async fn serve_io<R: std::io::BufRead, W: std::io::Write>(
         client: crate::http::api_client()?,
         options: options.clone(),
         confirmations: ConfirmationStore::new()?,
+        provenance: catalog::provenance(),
     };
     loop {
         let response = match read_bounded_line(input)? {
@@ -365,8 +374,11 @@ impl Server {
         match name {
             "search" => {
                 let res = match catalog::search(&arguments) {
-                    Ok(data) => call_tool_ok(&data),
-                    Err(msg) => call_tool_error(tool_err("invalid_input", "fix_input", msg)),
+                    Ok(data) => call_tool_ok(&data, &self.provenance),
+                    Err(msg) => call_tool_error(
+                        tool_err("invalid_input", "fix_input", msg),
+                        &self.provenance,
+                    ),
                 };
                 rpc_ok(id, &res)
             }
@@ -393,20 +405,26 @@ impl Server {
                 .and_then(|v| v.as_str().map(str::to_owned)),
             arguments.remove("input"),
         ) else {
-            return call_tool_error(tool_err(
-                "invalid_input",
-                "fix_input",
-                "execute requires string operation and object input fields",
-            ));
+            return call_tool_error(
+                tool_err(
+                    "invalid_input",
+                    "fix_input",
+                    "execute requires string operation and object input fields",
+                ),
+                &self.provenance,
+            );
         };
         let Some(op) =
             catalog::find_by_id(op_id.as_str()).or_else(|| catalog::find_by_tool(&op_id))
         else {
-            return call_tool_error(tool_err(
-                "unknown_operation",
-                "search_operations",
-                "unknown operation; call search to list available operations",
-            ));
+            return call_tool_error(
+                tool_err(
+                    "unknown_operation",
+                    "search_operations",
+                    "unknown operation; call search to list available operations",
+                ),
+                &self.provenance,
+            );
         };
         self.execute_operation(op, input).await
     }
@@ -414,11 +432,14 @@ impl Server {
     /// Enforces write policy, confirmation, project scope, and executes one REST call.
     async fn execute_operation(&mut self, op: OpMeta, mut input: Map<String, Value>) -> Value {
         if op.policy.is_write() && !self.options.allow_write {
-            return call_tool_error(tool_err(
-                "permission_denied",
-                "enable_write_access",
-                "write operations are disabled; restart logbrew mcp serve with --allow-write",
-            ));
+            return call_tool_error(
+                tool_err(
+                    "permission_denied",
+                    "enable_write_access",
+                    "write operations are disabled; restart logbrew mcp serve with --allow-write",
+                ),
+                &self.provenance,
+            );
         }
         let confirmation = if op.policy.is_destructive() {
             match input.remove("confirmation").filter(|v| !v.is_null()) {
@@ -426,11 +447,14 @@ impl Server {
                 Some(value) => match value.as_str().filter(|tok| !tok.trim().is_empty()) {
                     Some(tok) => Some(tok.to_owned()),
                     None => {
-                        return call_tool_error(tool_err(
-                            "invalid_input",
-                            "fix_input",
-                            "confirmation must be a non-empty string",
-                        ));
+                        return call_tool_error(
+                            tool_err(
+                                "invalid_input",
+                                "fix_input",
+                                "confirmation must be a non-empty string",
+                            ),
+                            &self.provenance,
+                        );
                     }
                 },
             }
@@ -441,14 +465,16 @@ impl Server {
             match catalog::prepare_request(op, input, self.options.project_ids.as_slice()) {
                 Ok(p) => p,
                 Err(PrepareError::InvalidInput(m)) => {
-                    return call_tool_error(tool_err("invalid_input", "fix_input", m));
+                    return call_tool_error(
+                        tool_err("invalid_input", "fix_input", m),
+                        &self.provenance,
+                    );
                 }
                 Err(PrepareError::PermissionDenied(m)) => {
-                    return call_tool_error(tool_err(
-                        "permission_denied",
-                        "check_project_scope",
-                        m,
-                    ));
+                    return call_tool_error(
+                        tool_err("permission_denied", "check_project_scope", m),
+                        &self.provenance,
+                    );
                 }
             };
         if op.policy.is_destructive() {
@@ -456,23 +482,33 @@ impl Server {
             match confirmation {
                 None => {
                     return match self.confirmations.issue(digest) {
-                        Ok(token) => call_tool_ok(&json!({
-                            "confirmation_required": true,
-                            "confirmation": token,
-                            "next": format!(
-                                "Nothing changed yet. Call {} again within 5 minutes with the same input and this confirmation.",
-                                catalog::tool_name(op.id)
-                            ),
-                        })),
-                        Err(msg) => call_tool_error(tool_err("unavailable", "retry_later", msg)),
+                        Ok((token, expires_at)) => call_tool_ok(
+                            &json!({
+                                "confirmation_required": true,
+                                "confirmation": token,
+                                "expires_at": expires_at,
+                                "next": format!(
+                                    "Nothing changed yet. Call {} again within 5 minutes with the same input and this confirmation.",
+                                    catalog::tool_name(op.id)
+                                ),
+                            }),
+                            &self.provenance,
+                        ),
+                        Err(msg) => call_tool_error(
+                            tool_err("unavailable", "retry_later", msg),
+                            &self.provenance,
+                        ),
                     };
                 }
                 Some(tok) if !self.confirmations.consume(tok.as_str(), digest) => {
-                    return call_tool_error(tool_err(
-                        "invalid_input",
-                        "request_confirmation",
-                        "confirmation is invalid, expired, or does not match this call",
-                    ));
+                    return call_tool_error(
+                        tool_err(
+                            "invalid_input",
+                            "request_confirmation",
+                            "confirmation is invalid, expired, or does not match this call",
+                        ),
+                        &self.provenance,
+                    );
                 }
                 Some(_) => {}
             }
@@ -482,11 +518,11 @@ impl Server {
             && let Some(issue_id) = prepared.issue_id.as_deref()
             && let Err(error) = self.verify_issue_project_scope(issue_id).await
         {
-            return call_tool_error(error);
+            return call_tool_error(error, &self.provenance);
         }
         match self.send_operation(op, &prepared).await {
-            Ok(data) => call_tool_ok(&data),
-            Err(error) => call_tool_error(error),
+            Ok(data) => call_tool_ok(&data, &self.provenance),
+            Err(error) => call_tool_error(error, &self.provenance),
         }
     }
 
@@ -763,13 +799,13 @@ fn rpc_err(id: &Value, code: i32, message: &str) -> Value {
 }
 
 /// Builds a successful MCP `CallToolResult`.
-fn call_tool_ok(data: &Value) -> Value {
-    let envelope = json!({ "data": data, "error": Value::Null });
+fn call_tool_ok(data: &Value, provenance: &Value) -> Value {
+    let envelope = json!({ "data": data, "error": Value::Null, "provenance": provenance });
     json!({ "content": [{ "type": "text", "text": envelope.to_string() }], "structuredContent": envelope, "isError": false })
 }
 
 /// Builds a failed MCP `CallToolResult`.
-fn call_tool_error(error: ToolError) -> Value {
+fn call_tool_error(error: ToolError, provenance: &Value) -> Value {
     let envelope = json!({
         "data": Value::Null,
         "error": {
@@ -777,7 +813,8 @@ fn call_tool_error(error: ToolError) -> Value {
             "next_action": error.next_action,
             "message": error.message,
             "retry_after_ms": error.retry_after_ms,
-        }
+        },
+        "provenance": provenance,
     });
     json!({ "content": [{ "type": "text", "text": envelope.to_string() }], "structuredContent": envelope, "isError": true })
 }
