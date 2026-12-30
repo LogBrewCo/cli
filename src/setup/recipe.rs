@@ -551,34 +551,78 @@ fn manual_init(integration: &str, service: &str) -> String {
              client, err := logbrew.NewClient(logbrew.Config{APIKey: os.Getenv(\"LOGBREW_SERVER_API_KEY\")})\n\
              defer client.Shutdown(transport)",
         ),
-        "java" | "spring" => (
-            if integration == "spring" {
+        "java" | "spring" => {
+            let intro = if integration == "spring" {
                 "Create one client at startup and expose it as a @Bean"
             } else {
                 STARTUP
-            },
-            "import co.logbrew.sdk.LogBrewClient;\n\nLogBrewClient client = LogBrewClient.create(\
-             System.getenv(\"LOGBREW_SERVER_API_KEY\"), SERVICE, \"1.0.0\");",
-        ),
-        "php" | "symfony" => (
-            STARTUP,
-            "use LogBrew\\LogBrewClient;\n\n\
-             $client = LogBrewClient::create(getenv('LOGBREW_SERVER_API_KEY'), SERVICE, '1.0.0');",
-        ),
-        "ruby" => (
-            STARTUP,
-            "require \"logbrew\"\n\nclient = LogBrew::Client.create(api_key: \
-             ENV.fetch(\"LOGBREW_SERVER_API_KEY\"), sdk_name: SERVICE, sdk_version: \"1.0.0\")",
-        ),
+            };
+            return format!(
+                "{intro}:\nimport co.logbrew.sdk.LogBrewClient;\n\
+                 import co.logbrew.sdk.LogBrewClientOptions;\n\
+                 import co.logbrew.sdk.TelemetryContext;\n\
+                 import co.logbrew.sdk.TelemetryResource;\n\n\
+                 LogBrewClient client = LogBrewClient.create(\n    \
+                 System.getenv(\"LOGBREW_SERVER_API_KEY\"),\n    \
+                 \"logbrew-java\",\n    \
+                 \"{version}\",\n    \
+                 LogBrewClientOptions.builder()\n        \
+                 .context(TelemetryContext.builder()\n            \
+                 .resource(TelemetryResource.builder().service({service:?}, null).build())\n            \
+                 .build())\n        \
+                 .build()\n\
+                 );",
+                version = super::JAVA_SDK_VERSION,
+            );
+        }
+        "php" | "symfony" => {
+            return format!(
+                "{STARTUP}:\nuse LogBrew\\LogBrewClient;\n\
+                 use LogBrew\\TelemetryContext;\n\
+                 use LogBrew\\TelemetryResource;\n\n\
+                 $client = LogBrewClient::create(\n    \
+                 getenv('LOGBREW_SERVER_API_KEY') ?: null,\n    \
+                 'logbrew-php',\n    \
+                 '{version}',\n    \
+                 context: TelemetryContext::create()\n        \
+                 ->withResource(TelemetryResource::create()->withService({service:?})->build())\n        \
+                 ->build(),\n\
+                 );",
+                version = super::PHP_SDK_VERSION,
+            );
+        }
+        "ruby" => {
+            return format!(
+                "{STARTUP}:\nrequire \"logbrew\"\n\n\
+                 client = LogBrew::Client.create(\n  \
+                 api_key: ENV.fetch(\"LOGBREW_SERVER_API_KEY\"),\n  \
+                 sdk_name: \"logbrew-ruby\",\n  \
+                 sdk_version: \"{version}\",\n  \
+                 context: LogBrew::TelemetryContext.create\n    \
+                 .with_resource(LogBrew::TelemetryResource.create.with_service(name: {service:?}).build)\n    \
+                 .build\n\
+                 )",
+                version = super::RUBY_SDK_VERSION,
+            );
+        }
         "aspnetcore" => (
             "In Program.cs, add these after CreateBuilder and UseRouting",
             "using LogBrew;\nbuilder.AddLogBrew();\napp.UseLogBrew();",
         ),
-        "swiftpm" => (
-            MOBILE,
-            "import LogBrew\n\nlet client = try LogBrewClient.create(apiKey: apiKey, \
-             sdkName: \"logbrew-swift\", sdkVersion: \"1.0.0\")",
-        ),
+        "swiftpm" => {
+            return format!(
+                "{MOBILE}:\nimport LogBrew\n\n\
+                 let client = try LogBrewClient.create(\n    \
+                 apiKey: apiKey,\n    \
+                 sdkName: \"logbrew-swift\",\n    \
+                 sdkVersion: \"{version}\",\n    \
+                 context: TelemetryContext(\n        \
+                 resource: TelemetryResource(service: TelemetryNamedVersion(name: {service:?}))\n    \
+                 )\n\
+                 )",
+                version = super::SWIFT_SDK_VERSION,
+            );
+        }
         "source" => (
             MOBILE,
             "#import \"LogBrew.h\"\n\nLBWConfig *config = [LBWConfig configWithAPIKey:apiKey];",
@@ -589,10 +633,7 @@ fn manual_init(integration: &str, service: &str) -> String {
              std::getenv(\"LOGBREW_SERVER_API_KEY\"), \"logbrew-cpp\", logbrew::version, 2});",
         ),
     };
-    format!(
-        "{intro}:\n{}",
-        code.replace("SERVICE", &format!("{service:?}"))
-    )
+    format!("{intro}:\n{code}")
 }
 
 /// Returns detected project-scoped agent clients and the MCP config change each needs.

@@ -137,7 +137,7 @@ const OPERATIONS: &[(&str, &str, &str, &str)] = &[
     (
         "analytics.segments.compare.v3",
         "POST /api/telemetry/analytics/segments/compare?v=3",
-        "?:analysis_unit,interval,project_id,*a:segments,since,*?:target,until",
+        "?:analysis_unit,interval,*project_id,*a:segments,*since,*?:target,until",
         "Compare conversion of one outcome across user or traffic segments.",
     ),
     (
@@ -227,7 +227,7 @@ const OPERATIONS: &[(&str, &str, &str, &str)] = &[
     (
         "metrics.investigate.v2",
         "GET /api/telemetry/metrics/investigation?v=2",
-        "environment,group_by,interval,name,project_id,release,i:series_limit,service_name,since,until",
+        "environment,group_by,interval,*name,*project_id,release,i:series_limit,service_name,*since,until",
         "Explain one metric by name, including series breakdowns and anomalous buckets.",
     ),
     (

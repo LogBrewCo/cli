@@ -29,6 +29,8 @@ pub const RUBY_SDK_VERSION: &str = "0.1.24";
 pub const ASPNETCORE_VERSION: &str = "0.1.8";
 /// Newest Swift package release tag (`v<version>`) in the public SDK repository.
 pub const SWIFT_SDK_VERSION: &str = "0.1.29";
+/// Newest `logbrew/sdk` PHP release tag (`v<version>`) in the public SDK repository.
+pub const PHP_SDK_VERSION: &str = "0.1.29";
 /// Newest Objective-C release tag (`objc/logbrew-objc/v<version>`).
 pub const OBJC_VERSION: &str = "0.2.3";
 /// Newest C++ release tag (`cpp/logbrew-cpp/v<version>`).
@@ -36,11 +38,11 @@ pub const CPP_VERSION: &str = "0.2.4";
 /// Java compatibility floor for the current SDK.
 const JAVA_MINIMUM_VERSION: &str = ">=11";
 const GO_MODULE: &str = "github.com/LogBrewCo/sdk/go/logbrew";
-const GO_MINIMUM_VERSION: &str = ">=1.24";
+const GO_MINIMUM_VERSION: &str = ">=1.26.0";
 /// Minimum Python version required by the current public Python SDK family.
 const PYTHON_MINIMUM_VERSION: &str = ">=3.10";
 /// Supported Django range for the current public Django integration.
-const DJANGO_VERSION_REQUIREMENT: &str = "Django>=4.2.30,<6";
+const DJANGO_VERSION_REQUIREMENT: &str = "Django>=4.2.30,<7";
 /// Minimum Flask version required by the current public Flask integration.
 const FLASK_MINIMUM_VERSION: &str = "Flask>=3.1";
 /// Minimum `FastAPI` version required by the current public `FastAPI` integration.

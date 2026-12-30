@@ -92,3 +92,67 @@ fn rejects_extra_arguments_in_every_help_form() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn rejects_unknown_subcommands_in_scoped_help_topics() -> TestResult {
+    for (args, resource, next) in [
+        (
+            &["logbrew", "help", "mcp", "bogus"][..],
+            "bogus",
+            "run logbrew mcp --help",
+        ),
+        (
+            &["logbrew", "mcp", "bogus", "--help", "--json"],
+            "bogus",
+            "run logbrew mcp --help",
+        ),
+        (
+            &["logbrew", "help", "projects", "bogus"],
+            "bogus",
+            "run logbrew projects --help",
+        ),
+        (
+            &["logbrew", "projects", "keys", "bogus", "--help", "--json"],
+            "bogus",
+            "run logbrew projects keys --help",
+        ),
+        (
+            &["logbrew", "help", "investigate", "bogus"],
+            "bogus",
+            "run logbrew investigate --help",
+        ),
+        (
+            &["logbrew", "investigate", "bogus", "--help", "--json"],
+            "bogus",
+            "run logbrew investigate --help",
+        ),
+        (
+            &["logbrew", "help", "debug-artifacts", "bogus"],
+            "bogus",
+            "run logbrew debug-artifacts --help",
+        ),
+        (
+            &["logbrew", "debug-artifacts", "bogus", "--help", "--json"],
+            "bogus",
+            "run logbrew debug-artifacts --help",
+        ),
+        (
+            &["logbrew", "help", "operations", "bogus"],
+            "bogus",
+            "run logbrew operations --help",
+        ),
+        (
+            &["logbrew", "operations", "bogus", "--help", "--json"],
+            "bogus",
+            "run logbrew operations --help",
+        ),
+    ] {
+        let message = format!("unknown resource: {resource}");
+        if args.contains(&"--json") {
+            assert_json_error(args, "unknown_resource", &message, next)?;
+        } else {
+            assert_human_error(args, &message, next)?;
+        }
+    }
+    Ok(())
+}

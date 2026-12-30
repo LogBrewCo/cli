@@ -54,6 +54,7 @@ check RUBY_SDK_VERSION "$(fetch "$RUBYGEMS_URL/api/v1/versions/logbrew-sdk.json"
 check ASPNETCORE_VERSION "$(fetch "$NUGET_URL/v3-flatcontainer/logbrew.aspnetcore/index.json" |
   jq -r '.versions[]' | newest)"
 check SWIFT_SDK_VERSION "$(newest_tag v)"
+check PHP_SDK_VERSION "$(newest_tag v)"
 check OBJC_VERSION "$(newest_tag objc/logbrew-objc/v)"
 check CPP_VERSION "$(newest_tag cpp/logbrew-cpp/v)"
 
