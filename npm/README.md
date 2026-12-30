@@ -146,13 +146,26 @@ logbrew mcp grants --json
 logbrew mcp revoke <grant_id> --yes
 ```
 
-`logbrew mcp install` writes project MCP config for Claude Code (`.mcp.json`),
-Grok Build (formerly Cursor; `--client cursor`, `.cursor/mcp.json`), Codex
-(`.codex/config.toml`), VS Code (`.vscode/mcp.json`), and OpenCode
-(`opencode.json`). Use `https://logbrew.co/mcp` or `logbrew mcp serve` with
-Gemini CLI and other MCP-compatible clients. Run `logbrew mcp grants` to review
-connected hosted MCP clients and `logbrew mcp revoke <grant_id> --yes` to
-disconnect one.
+`logbrew mcp install` supports 11 AI coding clients:
+
+| Client | `--client` value (aliases) | Config file |
+| --- | --- | --- |
+| Claude Code | `claude` (`claude-code`) | `.mcp.json` |
+| Cursor / Grok Build | `cursor` (`grok`, `grok-build`) | `.cursor/mcp.json` |
+| VS Code / GitHub Copilot | `vscode` (`vs-code`, `github-copilot`) | `.vscode/mcp.json` |
+| Codex | `codex` | `.codex/config.toml` |
+| OpenCode | `opencode` | `opencode.json` |
+| Gemini CLI | `gemini-cli` (`gemini`) | `.gemini/settings.json` |
+| Antigravity | `antigravity` | `~/.gemini/config/mcp_config.json` |
+| Windsurf | `windsurf` | `~/.codeium/windsurf/mcp_config.json` |
+| Cline | `cline` | `~/.cline/data/settings/cline_mcp_settings.json` |
+| Kiro | `kiro` | `~/.kiro/settings/mcp.json` |
+| Zed | `zed` | `~/.config/zed/settings.json` |
+
+Without `--client`, it detects clients in the current or home directory. For
+any other MCP-compatible client, point the client at `https://logbrew.co/mcp`
+or run `logbrew mcp serve`. Run `logbrew mcp grants` to review connected hosted
+MCP clients and `logbrew mcp revoke <grant_id> --yes` to disconnect one.
 
 ## More commands
 

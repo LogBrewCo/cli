@@ -23,7 +23,7 @@ fail() {
 }
 
 # Every SDK is at 1.2.3 in the source, the registries, and the SDK repository tags.
-for name in JAVA_SDK_VERSION RUBY_SDK_VERSION ASPNETCORE_VERSION SWIFT_SDK_VERSION OBJC_VERSION CPP_VERSION; do
+for name in JAVA_SDK_VERSION RUBY_SDK_VERSION ASPNETCORE_VERSION SWIFT_SDK_VERSION PHP_SDK_VERSION OBJC_VERSION CPP_VERSION; do
   printf 'pub const %s: &str = "1.2.3";\n' "$name"
 done >"$work/setup.rs"
 git init -q "$work/sdk"

@@ -565,6 +565,22 @@ async_test!(serve_exposes_static_prompts_and_output_schemas -> TestResult, {
             assert!(!obj.contains_key(forbidden), "top-level combinator {forbidden}");
         }
     }
+    for (name, expected_required) in [
+        ("metrics_investigate", json!(["name", "project_id", "since"])),
+        (
+            "analytics_segments_compare",
+            json!(["project_id", "segments", "since", "target"]),
+        ),
+    ] {
+        let tool = tools
+            .iter()
+            .find(|tool| tool["name"] == name)
+            .ok_or_else(|| format!("missing tool {name}"))?;
+        assert_eq!(
+            tool["inputSchema"]["required"], expected_required,
+            "unexpected required fields for {name}"
+        );
+    }
     let list_tokens = serde_json::to_vec(&res[6])?.len().div_ceil(4);
     assert!(
         list_tokens < 9_500,

@@ -189,7 +189,7 @@ async_test!(released_python_frameworks_use_the_detected_package_manager -> TestR
             "pip",
             "django",
             "logbrew-django",
-            "Django>=4.2.30,<6",
+            "Django>=4.2.30,<7",
             "python3 -m pip install --upgrade logbrew-sdk logbrew-django",
         ),
         (
@@ -326,7 +326,7 @@ async_test!(java_builds_emit_exact_released_dependency_plans -> TestResult, {
 async_test!(go_module_emits_the_current_non_mutating_install_plan -> TestResult, {
     let root = fixture(
         "go-module",
-        &[("go.mod", "module example.com/service\n\ngo 1.24\n")],
+        &[("go.mod", "module example.com/service\n\ngo 1.26.0\n")],
     )?;
     let body = setup_json(&root).await?;
     assert_eq!(
@@ -335,7 +335,7 @@ async_test!(go_module_emits_the_current_non_mutating_install_plan -> TestResult,
             "mode": "non_mutating", "ecosystem": "go", "package_manager": "go",
             "integration": "go",
             "package": {"module": "github.com/LogBrewCo/sdk/go/logbrew", "version_query": "latest"},
-            "compatibility": {"status": "review_required", "requires_go": ">=1.24"},
+            "compatibility": {"status": "review_required", "requires_go": ">=1.26.0"},
             "surfaces": [{"surface": "server", "integration": "go", "credential_kind": "server", "service_name_required": true, "deployment_context_required": ["environment", "release"]}],
             "install_command": "go get github.com/LogBrewCo/sdk/go/logbrew@latest",
             "next_action": {"code": "review_compatibility_and_install", "target": "project_environment"},
@@ -346,7 +346,7 @@ async_test!(go_module_emits_the_current_non_mutating_install_plan -> TestResult,
         &setup_text(&root, &["logbrew", "setup"]).await?,
         &[
             "Integration: Go",
-            "Go >=1.24",
+            "Go >=1.26.0",
             "go get github.com/LogBrewCo/sdk/go/logbrew@latest",
         ],
     );

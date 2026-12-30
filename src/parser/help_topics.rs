@@ -117,16 +117,16 @@ pub(super) fn help_topic(head: &str, tail: &[String]) -> Result<HelpTopic, CliEr
         alias if is_examples_help_alias(alias) => {
             help_topic_without_positionals(HelpTopic::Examples, positionals.as_slice())
         }
-        alias if is_project_help_alias(alias) => Ok(project_help_topic(positionals.as_slice())),
+        alias if is_project_help_alias(alias) => project_help_topic(positionals.as_slice()),
         "usage" => Ok(HelpTopic::Usage),
         "billing" => billing_help_topic(positionals.as_slice()),
         "inbox" => inbox_help_topic(positionals.as_slice()),
         "local" => help_topic_without_positionals(HelpTopic::Local, positionals.as_slice()),
-        "mcp" => Ok(HelpTopic::Mcp),
-        "operations" => Ok(HelpTopic::Operations),
+        "mcp" => mcp_help_topic(positionals.as_slice()),
+        "operations" => operations_help_topic(positionals.as_slice()),
         "support" => help_topic_without_positionals(HelpTopic::Support, positionals.as_slice()),
-        "investigate" => Ok(HelpTopic::Investigate),
-        "debug-artifacts" => Ok(HelpTopic::NativeDebugArtifacts),
+        "investigate" => investigate_help_topic(positionals.as_slice()),
+        "debug-artifacts" => debug_artifacts_help_topic(positionals.as_slice()),
         "analytics" => analytics_help_topic(positionals.as_slice()),
         "list" if positionals.first().is_some_and(|arg| *arg == "issue") => {
             help_topic_without_positionals(HelpTopic::ReadIssues, &positionals[1..])
@@ -213,8 +213,8 @@ pub(super) fn command_shaped_help_topic(head: &str, tail: &[String]) -> Option<H
         }
         "set" => set_command_shaped_help_topic(positionals.as_slice()),
         "support" => Some(HelpTopic::Support),
-        "investigate" => Some(HelpTopic::Investigate),
-        "debug-artifacts" => Some(HelpTopic::NativeDebugArtifacts),
+        "investigate" => investigate_help_topic(positionals.as_slice()).ok(),
+        "debug-artifacts" => debug_artifacts_help_topic(positionals.as_slice()).ok(),
         "analytics" => match positionals.as_slice() {
             [] => Some(HelpTopic::Analytics),
             ["overview"] => Some(HelpTopic::AnalyticsOverview),
@@ -630,8 +630,8 @@ fn explicit_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
         ["version", tail @ ..] => help_topic_without_positionals(HelpTopic::Version, tail),
         ["account", "usage", tail @ ..] => help_topic_without_positionals(HelpTopic::Usage, tail),
         ["support", tail @ ..] => help_topic_without_positionals(HelpTopic::Support, tail),
-        ["investigate", ..] => Ok(HelpTopic::Investigate),
-        ["debug-artifacts", ..] => Ok(HelpTopic::NativeDebugArtifacts),
+        ["investigate", tail @ ..] => investigate_help_topic(tail),
+        ["debug-artifacts", tail @ ..] => debug_artifacts_help_topic(tail),
         ["analytics", tail @ ..] => analytics_help_topic(tail),
         [topic, tail @ ..] if auth_namespace::is_namespace(topic) => {
             auth_namespace::help_topic(tail)
@@ -643,13 +643,13 @@ fn explicit_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
         [topic, tail @ ..] if is_examples_help_alias(topic) => {
             help_topic_without_positionals(HelpTopic::Examples, tail)
         }
-        [topic, tail @ ..] if is_project_help_alias(topic) => Ok(project_help_topic(tail)),
+        [topic, tail @ ..] if is_project_help_alias(topic) => project_help_topic(tail),
         ["usage", tail @ ..] => help_topic_without_positionals(HelpTopic::Usage, tail),
         ["billing", tail @ ..] => billing_help_topic(tail),
         ["inbox", tail @ ..] => inbox_help_topic(tail),
         ["local", tail @ ..] => help_topic_without_positionals(HelpTopic::Local, tail),
-        ["mcp", ..] => Ok(HelpTopic::Mcp),
-        ["operations", ..] => Ok(HelpTopic::Operations),
+        ["mcp", tail @ ..] => mcp_help_topic(tail),
+        ["operations", tail @ ..] => operations_help_topic(tail),
         [topic, tail @ ..] if is_watch_command_alias(topic) => subresource_help_topic(
             HelpTopic::Watch,
             tail,
@@ -846,15 +846,103 @@ fn analytics_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
     }
 }
 
-/// Resolves help for one `projects` subcommand, else the full `projects` help.
-fn project_help_topic(args: &[&str]) -> HelpTopic {
+/// Resolves a help topic that optionally accepts one copied UUID positional.
+fn optional_uuid_help_topic(topic: HelpTopic, args: &[&str]) -> Result<HelpTopic, CliError> {
     match args {
-        ["create", ..] => HelpTopic::ProjectsCreate,
-        ["key" | "keys"] => HelpTopic::ProjectKeys,
-        ["key" | "keys", "create", ..] => HelpTopic::ProjectKeysCreate,
-        ["key" | "keys", "list", ..] => HelpTopic::ProjectKeysList,
-        ["key" | "keys", "revoke", ..] => HelpTopic::ProjectKeysRevoke,
-        _ => HelpTopic::Projects,
+        [] => Ok(topic),
+        [id] if is_uuid(id) => Ok(topic),
+        [id, extra, ..] if is_uuid(id) => Err(unexpected_help_argument(extra)),
+        [extra, ..] => Err(unexpected_help_argument(extra)),
+    }
+}
+
+/// Resolves help for `mcp` subcommands.
+fn mcp_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
+    match args {
+        [] | ["install" | "serve" | "grants"] => Ok(HelpTopic::Mcp),
+        ["revoke", tail @ ..] => optional_uuid_help_topic(HelpTopic::Mcp, tail),
+        ["install" | "serve" | "grants", extra, ..] => Err(unexpected_help_argument(extra)),
+        [resource, ..] => Err(unknown_resource(resource, "run logbrew mcp --help")),
+    }
+}
+
+/// Resolves help for `operations` subcommands.
+fn operations_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
+    match args {
+        [] | ["list" | "show"] => Ok(HelpTopic::Operations),
+        ["show", id] if crate::ids::is_operation_id(id) => Ok(HelpTopic::Operations),
+        ["show", id, extra, ..] if crate::ids::is_operation_id(id) => {
+            Err(unexpected_help_argument(extra))
+        }
+        ["list" | "show", extra, ..] => Err(unexpected_help_argument(extra)),
+        [resource, ..] => Err(unknown_resource(resource, "run logbrew operations --help")),
+    }
+}
+
+/// Resolves help for `investigate` subcommands.
+fn investigate_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
+    match args {
+        [] | ["issue"] => Ok(HelpTopic::Investigate),
+        ["issue", id] | ["issue", id, "verify"] if is_uuid(id) => Ok(HelpTopic::Investigate),
+        ["issue", id, "verify", extra, ..] if is_uuid(id) => Err(unexpected_help_argument(extra)),
+        ["issue", id, extra, ..] if is_uuid(id) => Err(unexpected_help_argument(extra)),
+        ["issue", extra, ..] => Err(unexpected_help_argument(extra)),
+        [resource, ..] => Err(unknown_resource(resource, "run logbrew investigate --help")),
+    }
+}
+
+/// Resolves help for `debug-artifacts` subcommands.
+fn debug_artifacts_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
+    match args {
+        [] | ["upload" | "lookup"] | ["upload", _] => Ok(HelpTopic::NativeDebugArtifacts),
+        ["upload", _, extra, ..] => Err(unexpected_help_argument(extra)),
+        ["lookup", extra, ..] => Err(unexpected_help_argument(extra)),
+        [resource, ..] => Err(unknown_resource(
+            resource,
+            "run logbrew debug-artifacts --help",
+        )),
+    }
+}
+
+/// Resolves help for `projects keys` subcommands.
+fn project_keys_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
+    match args {
+        [] => Ok(HelpTopic::ProjectKeys),
+        ["create", tail @ ..] => optional_uuid_help_topic(HelpTopic::ProjectKeysCreate, tail),
+        ["list", tail @ ..] => optional_uuid_help_topic(HelpTopic::ProjectKeysList, tail),
+        ["revoke", tail @ ..] => match tail {
+            [] => Ok(HelpTopic::ProjectKeysRevoke),
+            [project_id, rest @ ..] if is_uuid(project_id) => {
+                optional_uuid_help_topic(HelpTopic::ProjectKeysRevoke, rest)
+            }
+            [extra, ..] => Err(unexpected_help_argument(extra)),
+        },
+        [resource, ..] => Err(unknown_resource(
+            resource,
+            "run logbrew projects keys --help",
+        )),
+    }
+}
+
+/// Resolves help for one `projects` subcommand, else the full `projects` help.
+fn project_help_topic(args: &[&str]) -> Result<HelpTopic, CliError> {
+    match args {
+        [] | ["archived"] | ["repositories"] | ["repositories", "discover"] => {
+            Ok(HelpTopic::Projects)
+        }
+        ["create"] | ["create", _] => Ok(HelpTopic::ProjectsCreate),
+        ["create", _, extra, ..]
+        | ["archived", extra, ..]
+        | ["repositories", "discover", extra, ..] => Err(unexpected_help_argument(extra)),
+        ["key" | "keys", tail @ ..] => project_keys_help_topic(tail),
+        ["repositories", resource, ..] => {
+            Err(unknown_resource(resource, "run logbrew projects --help"))
+        }
+        [
+            "rename" | "filters" | "archive" | "restore" | "delete" | "setup",
+            tail @ ..,
+        ] => optional_uuid_help_topic(HelpTopic::Projects, tail),
+        [resource, ..] => Err(unknown_resource(resource, "run logbrew projects --help")),
     }
 }
 

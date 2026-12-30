@@ -8,7 +8,8 @@ use crate::{
     Mock, MockServer, Request, ResponseTemplate, TestResult, cli_command, run_cli_command,
 };
 use logbrew_cli::setup::{
-    ASPNETCORE_VERSION, JAVA_SDK_VERSION, RUBY_SDK_VERSION, WizardExtras, WizardOptions,
+    ASPNETCORE_VERSION, JAVA_SDK_VERSION, PHP_SDK_VERSION, RUBY_SDK_VERSION, SWIFT_SDK_VERSION,
+    WizardExtras, WizardOptions,
 };
 use logbrew_cli::{CliEnvironment, RuntimeError};
 
@@ -474,11 +475,45 @@ async fn assert_first_setup(
         );
     }
     if case.init == "manual" {
-        assert!(
-            step(&body, "init")["instructions"]
-                .as_str()
-                .is_some_and(|text| !text.is_empty())
-        );
+        let instructions = step(&body, "init")["instructions"]
+            .as_str()
+            .ok_or("manual init must include instructions")?;
+        assert!(!instructions.is_empty());
+        let expected_manual: Option<(&str, &str, &str)> = match case.integration {
+            "java" | "spring" => Some((
+                "\"logbrew-java\"",
+                JAVA_SDK_VERSION,
+                "TelemetryResource.builder().service(",
+            )),
+            "php" | "symfony" => Some((
+                "'logbrew-php'",
+                PHP_SDK_VERSION,
+                "TelemetryResource::create()->withService(",
+            )),
+            "ruby" => Some((
+                "sdk_name: \"logbrew-ruby\"",
+                RUBY_SDK_VERSION,
+                "TelemetryResource.create.with_service(name: ",
+            )),
+            "swiftpm" => Some((
+                "sdkName: \"logbrew-swift\"",
+                SWIFT_SDK_VERSION,
+                "TelemetryResource(service: TelemetryNamedVersion(name: ",
+            )),
+            _ => None,
+        };
+        if let Some((sdk_name, sdk_version, service_ctx)) = expected_manual {
+            let service = directory_name(dir)?;
+            assert!(
+                instructions.contains(sdk_name)
+                    && instructions.contains(sdk_version)
+                    && instructions.contains(&format!("{service_ctx}{service:?}"))
+                    && !instructions.contains("\"1.0.0\"")
+                    && !instructions.contains("'1.0.0'"),
+                "{}: unexpected manual init instructions:\n{instructions}",
+                case.label
+            );
+        }
     }
     assert_eq!(
         sent_event(server)?,
