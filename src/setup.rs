@@ -32,7 +32,7 @@ pub const SWIFT_SDK_VERSION: &str = "0.1.29";
 /// Newest Objective-C release tag (`objc/logbrew-objc/v<version>`).
 pub const OBJC_VERSION: &str = "0.2.3";
 /// Newest C++ release tag (`cpp/logbrew-cpp/v<version>`).
-pub const CPP_VERSION: &str = "0.2.3";
+pub const CPP_VERSION: &str = "0.2.4";
 /// Java compatibility floor for the current SDK.
 const JAVA_MINIMUM_VERSION: &str = ">=11";
 const GO_MODULE: &str = "github.com/LogBrewCo/sdk/go/logbrew";
