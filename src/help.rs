@@ -403,8 +403,8 @@ Agent JSON:
 Release comparison:
   logbrew deploy ci-run-42 --project <project_id> --release checkout@1 --environment production \
                            --service checkout-api --status succeeded \
-                           --started-at 2026-08-10T12:00:00Z \
-                           --finished-at 2026-08-10T12:02:00Z --json
+                           --started-at \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\" \
+                           --finished-at \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\" --json
   logbrew explain release checkout@1 --project <project_id> --environment production \
                            --service checkout-api --json
 
@@ -755,7 +755,7 @@ Explicit filters accept unquoted search text too, such as logbrew logs --severit
                               failed or logbrew logs --search checkout failed.
 Use -- before literal flag-looking search text, such as logbrew logs -- --timeout --json.
 Filter by severity, message search, release, or trace_id to correlate logs with spans.
-Until is an exclusive RFC3339 upper bound, such as 2026-06-01T00:00:00Z, later than since.
+Until is an exclusive RFC3339 upper bound (<YYYY-MM-DDTHH:MM:SSZ>), later than since.
 --service-name <service_name> is accepted as an alias for --service <service_name>.
 Cursor pagination preserves JSON as {logs,next_cursor}; next_cursor is either {time,id} or null.
 Use --pagination cursor alone for the first page. Continue with --cursor-time and --cursor-id from \
@@ -808,9 +808,9 @@ Issue shortcuts accept status words, such as logbrew issues open, logbrew issue 
                                 issues, logbrew open issue, or logbrew errors closed.
 Recency issue shortcuts can include status and count, such as logbrew last 5 open issues.
 --service-name <service_name> is accepted as an alias for --service <service_name>.
-Since accepts positive compact durations such as 30m, 24h, or 7d, or an RFC3339 timestamp such as \
-                                2026-05-01T00:00:00Z.
-Until is an exclusive RFC3339 upper bound, such as 2026-06-01T00:00:00Z, later than since.
+Since accepts positive compact durations such as 30m, 24h, or 7d, or an RFC3339 timestamp \
+                                (<YYYY-MM-DDTHH:MM:SSZ>).
+Until is an exclusive RFC3339 upper bound (<YYYY-MM-DDTHH:MM:SSZ>), later than since.
 Issue JSON keeps structured stack frames in attributes; stack_trace appears only when an SDK \
                                 sent raw stack text.
 Run logbrew explain issue <issue_id> for resolved frames with source context.
@@ -838,7 +838,7 @@ logbrew analytics overview and read one visit with logbrew read trace <trace_id>
 Questions about traffic sources, funnels, conversion, or returning users belong to logbrew \
 analytics.
 Action/event aliases accept one positional name as the same filter as --name.
-Until is an exclusive RFC3339 upper bound, such as 2026-06-01T00:00:00Z, later than since.
+Until is an exclusive RFC3339 upper bound (<YYYY-MM-DDTHH:MM:SSZ>), later than since.
 --service-name <service_name> is accepted as an alias for --service <service_name>.
 Cursor pagination preserves JSON as {actions,next_cursor}; next_cursor is either {time,id} or null.
 Use --pagination cursor alone for the first page. Continue with --cursor-time and --cursor-id from \
@@ -855,9 +855,9 @@ Usage:
 
 Reads release summaries with counts for issues, logs, trace spans, and actions.
 --service-name <service_name> is accepted as an alias for --service <service_name>.
-Since accepts positive compact durations such as 30m, 24h, or 7d, or an RFC3339 timestamp such as \
-                                  2026-05-01T00:00:00Z.
-Until is an exclusive RFC3339 upper bound, such as 2026-06-01T00:00:00Z, later than since.
+Since accepts positive compact durations such as 30m, 24h, or 7d, or an RFC3339 timestamp \
+                                  (<YYYY-MM-DDTHH:MM:SSZ>).
+Until is an exclusive RFC3339 upper bound (<YYYY-MM-DDTHH:MM:SSZ>), later than since.
 Limit must be a positive whole number.";
 
 /// Read metric samples help text.
@@ -873,9 +873,9 @@ Usage:
 Reads retained metric samples with their kind, value, unit, temporality, SDK, and exact trace/span \
                                  links when captured.
 --service-name <service_name> is accepted as an alias for --service <service_name>.
-Since accepts positive compact durations such as 30m, 24h, or 7d, or an RFC3339 timestamp such as \
-                                 2026-05-01T00:00:00Z.
-Until is an exclusive RFC3339 upper bound, such as 2026-06-01T00:00:00Z, later than since.
+Since accepts positive compact durations such as 30m, 24h, or 7d, or an RFC3339 timestamp \
+                                 (<YYYY-MM-DDTHH:MM:SSZ>).
+Until is an exclusive RFC3339 upper bound (<YYYY-MM-DDTHH:MM:SSZ>), later than since.
 Cursor pagination preserves JSON as {metrics,next_cursor}; next_cursor is either {time,id} or null.
 Use --pagination cursor alone for the first page. Continue with --cursor-time and --cursor-id from \
                                  next_cursor.
@@ -899,9 +899,9 @@ Usage:
 Lists recent distributed traces for incident investigation. JSON preserves the backend bare array \
                                unless cursor mode returns {traces,next_cursor,naming_quality}.
 Status accepts error or ok, case-insensitively. Minimum duration is a non-negative whole number.
-Since accepts positive compact durations such as 30m, 24h, or 7d, or an RFC3339 timestamp such as \
-                               2026-05-01T00:00:00Z.
-Until is an exclusive RFC3339 upper bound, such as 2026-06-01T00:00:00Z, later than since.
+Since accepts positive compact durations such as 30m, 24h, or 7d, or an RFC3339 timestamp \
+                               (<YYYY-MM-DDTHH:MM:SSZ>).
+Until is an exclusive RFC3339 upper bound (<YYYY-MM-DDTHH:MM:SSZ>), later than since.
 The backend defaults limit to 100 and clamps it to 1..500.
 CLI aliases --project-id, --service-name, and --env still serialize only canonical API query keys.
 Use --pagination cursor alone for the first page. Continue with --cursor-time and --cursor-id from \
